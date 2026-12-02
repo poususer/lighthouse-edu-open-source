@@ -1,0 +1,3298 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "留学服务机构 AI 系统 API",
+    "version": "1.0.0",
+    "description": "并行开发的唯一接口真相源。模块与章节对应关系见 05-module-plan.md。\n\n章节：§1 Auth · §2 Admin · §3 Course · §4 Event · §5 Lead · §6 Profile ·\n§7 DailyReport · §8 Student（§8.1 请假 / §8.2 投诉 / §8.3 心理 / §8.4 考务与进度 / §8.5 成绩）·\n§9 Todo & Notification · §10 Query · §11 Internal（Dify 工具）· §12 Schemas\n\n约定：\n- 统一前缀 /api/v1；时间为 ISO 8601，金额单位元，ID 为 int64。\n- 用户认证 `Authorization: Bearer <JWT>`。\n- Dify 工具调用使用 `X-Service-Token` + `X-Acting-User-Id`，仅 /internal/** 有效。\n- 错误统一返回 Error；分页统一 page / page_size / total。\n- 未特别说明时，写接口仅 admin / employee / manager / team_leader 可调，学生只能操作自己的数据。\n"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8000",
+      "description": "本机开发"
+    }
+  ],
+  "paths": {
+    "/api/v1/internal/ai/chat/init": {
+      "post": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "会话初始化（换取身份，建 chat_session）",
+        "operationId": "aiChatInit",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUserOptional"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatInitRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "会话上下文",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatInitResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "单窗口或每日用户消息额度已用完；details.reason 为 window_turns 或 daily_turns",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/ai/chat/log": {
+      "post": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "记录一轮消息",
+        "operationId": "aiChatLog",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUserOptional"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatLogRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "已记录"
+          },
+          "429": {
+            "description": "当前会话轮次已达上限",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/ai/courses": {
+      "get": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "课程检索",
+        "operationId": "aiListCourses",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUserOptional"
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "课程列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoursePage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/ai/courses/recommend": {
+      "post": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "按客户背景推荐课程",
+        "operationId": "aiRecommendCourses",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUserOptional"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CourseRecommendRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "推荐列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CourseRecommendation"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/ai/events": {
+      "get": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "活动检索",
+        "operationId": "aiListEvents",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUserOptional"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "upcoming",
+                "ongoing",
+                "ended",
+                "cancelled"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "活动列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/ai/registrations": {
+      "post": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "活动报名（同时建线索）",
+        "operationId": "aiCreateRegistration",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUserOptional"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiRegistrationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "报名结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiRegistrationResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/api/v1/internal/ai/leads/upsert": {
+      "post": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "写入意向客户（按手机号去重）",
+        "operationId": "aiUpsertLead",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUserOptional"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiLeadUpsertRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "线索",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Lead"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/ai/leads/search": {
+      "get": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "按姓名/电话/状态检索线索",
+        "operationId": "aiSearchLeads",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUser"
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "线索列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/ai/follow-ups": {
+      "post": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "写入跟进记录",
+        "operationId": "aiAddFollowUp",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUser"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiFollowUpRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "已记录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowUp"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/ai/profiles/evaluate": {
+      "post": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "研判（Dify 抽取后回传）",
+        "operationId": "aiEvaluateProfile",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUser"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiProfileEvaluateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "研判结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/ai/daily-reports": {
+      "post": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "日报结构化结果写入",
+        "operationId": "aiCreateDailyReport",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUser"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiDailyReportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "日报草稿",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/ai/leave-requests": {
+      "post": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "提交请假",
+        "operationId": "aiCreateLeaveRequest",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUser"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaveCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "已提交",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveRequest"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "请假查询（按身份）",
+        "operationId": "aiListLeaveRequests",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUser"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请假列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveRequestPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/ai/leave-requests/{request_id}/decision": {
+      "post": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "审批请假",
+        "operationId": "aiDecideLeaveRequest",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUser"
+          },
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaveDecisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已审批",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveRequest"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/ai/feedback-tickets": {
+      "post": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "提交投诉",
+        "operationId": "aiCreateFeedbackTicket",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUser"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "工单",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackTicket"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "工单查询",
+        "operationId": "aiListFeedbackTickets",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUser"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "工单列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackTicketPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/ai/feedback-tickets/{ticket_id}": {
+      "patch": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "工单流转（员工指令式更新）",
+        "operationId": "aiUpdateFeedbackTicket",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUser"
+          },
+          {
+            "name": "ticket_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已更新",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackTicket"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/ai/scores": {
+      "get": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "成绩查询（学生本人或员工指定学生）",
+        "operationId": "aiListScores",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUser"
+          },
+          {
+            "name": "student_id",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "semester",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成绩列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScoreList"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "成绩录入",
+        "operationId": "aiCreateScore",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUser"
+          },
+          {
+            "name": "student_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScoreCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "已录入",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Score"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/ai/deadlines": {
+      "get": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "学业节点查询（按身份）",
+        "operationId": "aiListDeadlines",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUser"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "节点列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Deadline"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/ai/progress": {
+      "get": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "申请进度查询（按身份）",
+        "operationId": "aiListProgress",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUser"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "进度列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ApplicationProgress"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/ai/todos": {
+      "get": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "待办查询",
+        "operationId": "aiListTodos",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUser"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "待办列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TodoPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/ai/psych/records": {
+      "post": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "写情绪记录，必要时触发预警",
+        "operationId": "aiLogPsychRecord",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUser"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PsychRecordRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "记录结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PsychRecordResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/ai/query/run": {
+      "post": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "自然语言查询（混合路由）",
+        "operationId": "aiRunQuery",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUser"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueryRunRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "查询结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "未通过护栏",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/internal/ai/actions/prepare": {
+      "post": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "补齐对话动作所需信息并生成待确认操作",
+        "operationId": "aiPrepareAction",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUser"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActionPrepareRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "需要补充信息、等待确认或操作已完成",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionPrepareResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/internal/ai/actions/execute": {
+      "post": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "确认并幂等执行对话动作",
+        "operationId": "aiExecuteAction",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUser"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActionExecuteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "操作已完成或命中幂等回执",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionExecuteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/internal/ai/quality/feedback": {
+      "post": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "提交一次 AI 回答评分",
+        "operationId": "submitAnswerFeedback",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUserOptional"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerFeedbackCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已记录评分，低分会进入改进队列",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerFeedbackCreateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/internal/ai/answer-cache/lookup": {
+      "post": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "查询公共知识问答缓存",
+        "operationId": "aiAnswerCacheLookup",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUserOptional"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerCacheLookupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "命中、未命中或按敏感规则绕过",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerCacheLookupResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/internal/ai/answer-cache/store": {
+      "post": {
+        "tags": [
+          "Internal"
+        ],
+        "summary": "保存有知识依据的公共答案",
+        "operationId": "aiAnswerCacheStore",
+        "security": [
+          {
+            "agentAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ActingUserOptional"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerCacheStoreRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "保存或按安全规则拒绝",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerCacheStoreResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "agentAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Service-Token",
+        "description": "Dify 工具调用凭证，仅 /internal/** 有效；配合 X-Acting-User-Id。"
+      }
+    },
+    "parameters": {
+      "ActingUserOptional": {
+        "name": "X-Acting-User-Id",
+        "in": "header",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "description": "后台门户聊天时传登录用户；访客不传"
+      },
+      "ActingUser": {
+        "name": "X-Acting-User-Id",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "description": "服务令牌调用时的操作人（学生/员工/管理员 ID）"
+      }
+    },
+    "schemas": {
+      "ChatInitRequest": {
+        "type": "object",
+        "required": [
+          "channel"
+        ],
+        "properties": {
+          "channel": {
+            "type": "string",
+            "enum": [
+              "site",
+              "student",
+              "employee"
+            ]
+          },
+          "user_token": {
+            "type": "string",
+            "description": "后台门户一次性身份令牌"
+          },
+          "visitor_name": {
+            "type": "string"
+          },
+          "visitor_key": {
+            "type": "string",
+            "description": "官网访客的 Dify sys.user_id；匿名会话必填"
+          },
+          "dify_conversation_id": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "Dify sys.conversation_id；同一值复用同一聊天窗口"
+          }
+        }
+      },
+      "ChatInitResponse": {
+        "type": "object",
+        "required": [
+          "session_id"
+        ],
+        "properties": {
+          "session_id": {
+            "type": "string"
+          },
+          "user": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "id": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "real_name": {
+                "type": "string"
+              },
+              "user_type": {
+                "type": "string"
+              }
+            }
+          },
+          "context": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "供提示词使用的身份摘要（学生学号、班主任等）"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "LEAD_NOT_FOUND"
+          },
+          "message": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "ChatLogRequest": {
+        "type": "object",
+        "required": [
+          "session_id",
+          "role",
+          "content"
+        ],
+        "properties": {
+          "session_id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant",
+              "system"
+            ]
+          },
+          "content": {
+            "type": "string"
+          },
+          "intent": {
+            "type": "string"
+          },
+          "tokens_used": {
+            "type": "integer"
+          },
+          "response_time_ms": {
+            "type": "integer"
+          }
+        }
+      },
+      "CoursePage": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PageBase"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Course"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "PageBase": {
+        "type": "object",
+        "required": [
+          "page",
+          "page_size",
+          "total"
+        ],
+        "properties": {
+          "page": {
+            "type": "integer"
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "Course": {
+        "type": "object",
+        "required": [
+          "id",
+          "project_name",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "project_name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "target_audience": {
+            "type": "string"
+          },
+          "price": {
+            "type": "number",
+            "format": "double"
+          },
+          "duration": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ]
+          }
+        }
+      },
+      "CourseRecommendRequest": {
+        "type": "object",
+        "required": [
+          "background"
+        ],
+        "properties": {
+          "background": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "学历/年龄/意向国家/预算等"
+          },
+          "limit": {
+            "type": "integer",
+            "default": 3,
+            "maximum": 10
+          }
+        }
+      },
+      "CourseRecommendation": {
+        "type": "object",
+        "required": [
+          "course",
+          "score",
+          "reason"
+        ],
+        "properties": {
+          "course": {
+            "$ref": "#/components/schemas/Course"
+          },
+          "score": {
+            "type": "number",
+            "format": "double"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "EventPage": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PageBase"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "Event": {
+        "type": "object",
+        "required": [
+          "id",
+          "event_name",
+          "event_type",
+          "start_time",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "event_name": {
+            "type": "string"
+          },
+          "event_type": {
+            "type": "string",
+            "enum": [
+              "online",
+              "offline",
+              "hybrid"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "start_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_time": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "location": {
+            "type": "string"
+          },
+          "max_participants": {
+            "type": "integer",
+            "nullable": true
+          },
+          "current_participants": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "upcoming",
+              "ongoing",
+              "ended",
+              "cancelled"
+            ]
+          }
+        }
+      },
+      "AiRegistrationRequest": {
+        "type": "object",
+        "required": [
+          "event_id",
+          "customer_name",
+          "contact_info"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "customer_name": {
+            "type": "string"
+          },
+          "contact_info": {
+            "type": "string"
+          },
+          "chat_session_id": {
+            "type": "string"
+          }
+        }
+      },
+      "AiRegistrationResponse": {
+        "type": "object",
+        "required": [
+          "registration",
+          "lead"
+        ],
+        "properties": {
+          "registration": {
+            "$ref": "#/components/schemas/Registration"
+          },
+          "lead": {
+            "$ref": "#/components/schemas/Lead"
+          }
+        }
+      },
+      "Registration": {
+        "type": "object",
+        "required": [
+          "id",
+          "event_id",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "event_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "user_id": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "customer_name": {
+            "type": "string"
+          },
+          "contact_info": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "registered",
+              "attended",
+              "cancelled",
+              "no_show"
+            ]
+          },
+          "remark": {
+            "type": "string"
+          },
+          "create_time": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Lead": {
+        "type": "object",
+        "required": [
+          "id",
+          "customer_name",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "customer_name": {
+            "type": "string"
+          },
+          "contact_info": {
+            "type": "string"
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "M",
+              "F",
+              "U"
+            ]
+          },
+          "age": {
+            "type": "integer"
+          },
+          "education_level": {
+            "type": "string"
+          },
+          "intended_country": {
+            "type": "string"
+          },
+          "intended_major": {
+            "type": "string"
+          },
+          "background_info": {
+            "type": "string"
+          },
+          "customer_profile_id": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "source_channel": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "contacting",
+              "qualified",
+              "signed",
+              "lost"
+            ]
+          },
+          "owner_employee_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "student_id": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true,
+            "description": "已开通学生档案时返回"
+          },
+          "last_contact_time": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lost_reason": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          },
+          "create_time": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AiLeadUpsertRequest": {
+        "type": "object",
+        "required": [
+          "customer_name",
+          "contact_info"
+        ],
+        "properties": {
+          "customer_name": {
+            "type": "string"
+          },
+          "contact_info": {
+            "type": "string"
+          },
+          "background_info": {
+            "type": "string"
+          },
+          "intended_country": {
+            "type": "string"
+          },
+          "intended_major": {
+            "type": "string"
+          },
+          "source_channel": {
+            "type": "string",
+            "default": "chat"
+          },
+          "chat_session_id": {
+            "type": "string"
+          },
+          "owner_employee_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "LeadList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Lead"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "AiFollowUpRequest": {
+        "type": "object",
+        "required": [
+          "lead_id",
+          "content"
+        ],
+        "properties": {
+          "lead_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "follow_type": {
+            "type": "string",
+            "enum": [
+              "phone",
+              "wechat",
+              "meeting",
+              "email",
+              "other"
+            ]
+          },
+          "content": {
+            "type": "string"
+          },
+          "next_plan": {
+            "type": "string"
+          }
+        }
+      },
+      "FollowUp": {
+        "type": "object",
+        "required": [
+          "id",
+          "lead_id",
+          "employee_id",
+          "content"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lead_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "employee_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "follow_type": {
+            "type": "string",
+            "enum": [
+              "phone",
+              "wechat",
+              "meeting",
+              "email",
+              "other"
+            ]
+          },
+          "content": {
+            "type": "string"
+          },
+          "next_plan": {
+            "type": "string"
+          },
+          "create_time": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AiProfileEvaluateRequest": {
+        "type": "object",
+        "required": [
+          "extracted",
+          "raw_text"
+        ],
+        "properties": {
+          "extracted": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Dify 抽取出的结构化字段"
+          },
+          "raw_text": {
+            "type": "string"
+          },
+          "product_line": {
+            "type": "string"
+          }
+        }
+      },
+      "Profile": {
+        "type": "object",
+        "required": [
+          "id",
+          "match_result"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "customer_name": {
+            "type": "string"
+          },
+          "contact_info": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "background_info": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "match_result": {
+            "type": "string",
+            "enum": [
+              "matched",
+              "partial",
+              "not_matched"
+            ]
+          },
+          "matched_product": {
+            "type": "string"
+          },
+          "match_score": {
+            "type": "number",
+            "format": "double"
+          },
+          "match_reason": {
+            "type": "string"
+          },
+          "recommended_programs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "matched_rules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "命中的规则名"
+          },
+          "rule_score": {
+            "type": "number",
+            "format": "double"
+          },
+          "llm_score": {
+            "type": "number",
+            "format": "double"
+          },
+          "llm_confidence": {
+            "type": "number",
+            "format": "double"
+          },
+          "decision_source": {
+            "type": "string",
+            "enum": [
+              "hybrid",
+              "rule_fallback"
+            ]
+          },
+          "requires_human_review": {
+            "type": "boolean"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "risks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileCandidate"
+            }
+          },
+          "create_time": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ProfileCandidate": {
+        "type": "object",
+        "required": [
+          "product_line",
+          "rule_score",
+          "final_score",
+          "eligible",
+          "vetoed",
+          "gates_passed",
+          "requires_human_review"
+        ],
+        "properties": {
+          "product_line": {
+            "type": "string"
+          },
+          "rule_name": {
+            "type": "string"
+          },
+          "rule_score": {
+            "type": "number",
+            "format": "double"
+          },
+          "llm_score": {
+            "type": "number",
+            "format": "double"
+          },
+          "final_score": {
+            "type": "number",
+            "format": "double"
+          },
+          "eligible": {
+            "type": "boolean"
+          },
+          "vetoed": {
+            "type": "boolean"
+          },
+          "gates_passed": {
+            "type": "boolean"
+          },
+          "requires_human_review": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AiDailyReportRequest": {
+        "type": "object",
+        "required": [
+          "report_date",
+          "raw_content",
+          "content"
+        ],
+        "properties": {
+          "report_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "raw_content": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "key_progress": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "risks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "next_plan": {
+            "type": "string"
+          }
+        }
+      },
+      "DailyReport": {
+        "type": "object",
+        "required": [
+          "id",
+          "employee_id",
+          "report_date",
+          "content",
+          "status",
+          "version_count",
+          "can_revise",
+          "can_reopen"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "employee_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "report_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "raw_content": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "key_progress": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "risks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "next_plan": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "submitted"
+            ]
+          },
+          "create_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "first_submitted_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revision_deadline": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_modified_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version_count": {
+            "type": "integer"
+          },
+          "can_revise": {
+            "type": "boolean"
+          },
+          "can_reopen": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LeaveCreateRequest": {
+        "type": "object",
+        "required": [
+          "leave_type",
+          "start_time",
+          "end_time",
+          "reason"
+        ],
+        "properties": {
+          "leave_type": {
+            "type": "string",
+            "enum": [
+              "sick",
+              "personal",
+              "emergency"
+            ]
+          },
+          "start_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "attachment_file_id": {
+            "type": "string"
+          }
+        }
+      },
+      "LeaveRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "student_id",
+          "leave_type",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "student_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "leave_type": {
+            "type": "string",
+            "enum": [
+              "sick",
+              "personal",
+              "emergency"
+            ]
+          },
+          "start_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "attachment_url": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "cancelled"
+            ]
+          },
+          "approver_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "approval_comment": {
+            "type": "string"
+          },
+          "approval_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "create_time": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "LeaveRequestPage": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PageBase"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/LeaveRequest"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "LeaveDecisionRequest": {
+        "type": "object",
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "rejected"
+            ]
+          },
+          "comment": {
+            "type": "string",
+            "maxLength": 512
+          }
+        }
+      },
+      "FeedbackCreateRequest": {
+        "type": "object",
+        "required": [
+          "ticket_type",
+          "title",
+          "content"
+        ],
+        "properties": {
+          "ticket_type": {
+            "type": "string",
+            "enum": [
+              "complaint",
+              "suggestion",
+              "consult"
+            ]
+          },
+          "category": {
+            "type": "string",
+            "description": "签证办理/院校申请/生活服务/其他"
+          },
+          "title": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      },
+      "FeedbackTicket": {
+        "type": "object",
+        "required": [
+          "id",
+          "student_id",
+          "ticket_type",
+          "status",
+          "priority"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "student_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ticket_type": {
+            "type": "string",
+            "enum": [
+              "complaint",
+              "suggestion",
+              "consult"
+            ]
+          },
+          "category": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "processing",
+              "resolved",
+              "closed"
+            ]
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "urgent"
+            ]
+          },
+          "assignee_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "solution": {
+            "type": "string"
+          },
+          "satisfaction": {
+            "type": "integer"
+          },
+          "create_time": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "FeedbackTicketPage": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PageBase"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FeedbackTicket"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "FeedbackUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "processing",
+              "resolved",
+              "closed"
+            ]
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "urgent"
+            ]
+          },
+          "assignee_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ScoreList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Score"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "Score": {
+        "type": "object",
+        "required": [
+          "id",
+          "student_id",
+          "course_name",
+          "score",
+          "semester"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "student_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "course_name": {
+            "type": "string"
+          },
+          "score": {
+            "type": "number",
+            "format": "double"
+          },
+          "semester": {
+            "type": "string",
+            "example": "2026-2027-1"
+          },
+          "credit": {
+            "type": "number",
+            "format": "double"
+          },
+          "recorded_by": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "create_time": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ScoreCreateRequest": {
+        "type": "object",
+        "required": [
+          "course_name",
+          "score",
+          "semester"
+        ],
+        "properties": {
+          "course_name": {
+            "type": "string"
+          },
+          "score": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0,
+            "maximum": 150
+          },
+          "semester": {
+            "type": "string"
+          },
+          "credit": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "Deadline": {
+        "type": "object",
+        "required": [
+          "id",
+          "deadline_type",
+          "title",
+          "deadline",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "student_id": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true,
+            "description": "为空表示通用 DDL"
+          },
+          "deadline_type": {
+            "type": "string",
+            "enum": [
+              "paper",
+              "exam",
+              "application",
+              "visa",
+              "other"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "deadline": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "reminded",
+              "done",
+              "missed"
+            ],
+            "description": "按当前学生计算的有效状态"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "personal",
+              "general"
+            ],
+            "description": "personal=个人节点，general=通用 DDL"
+          },
+          "done_time": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "reminder_enabled": {
+            "type": "boolean"
+          },
+          "reminder_days": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "ApplicationProgress": {
+        "type": "object",
+        "required": [
+          "id",
+          "target_school",
+          "stage"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "student_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "target_school": {
+            "type": "string"
+          },
+          "target_major": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "document_prep",
+              "submitted",
+              "under_review",
+              "offer_received",
+              "visa_processing",
+              "enrolled"
+            ]
+          },
+          "progress_detail": {
+            "type": "string"
+          },
+          "deadline": {
+            "type": "string",
+            "format": "date"
+          },
+          "next_action": {
+            "type": "string"
+          },
+          "handler_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "handler_name": {
+            "type": "string"
+          },
+          "acknowledged": {
+            "type": "boolean",
+            "description": "学生是否已确认当前阶段与下一步"
+          },
+          "ack_time": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "TodoPage": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PageBase"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Todo"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "Todo": {
+        "type": "object",
+        "required": [
+          "id",
+          "assignee_id",
+          "todo_type",
+          "title",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "assignee_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "todo_type": {
+            "type": "string",
+            "enum": [
+              "leave_approval",
+              "complaint_follow",
+              "report_remind",
+              "custom"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "related_type": {
+            "type": "string"
+          },
+          "related_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "urgent"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "in_progress",
+              "done",
+              "cancelled"
+            ]
+          },
+          "due_time": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PsychRecordRequest": {
+        "type": "object",
+        "required": [
+          "emotion_tag",
+          "emotion_score",
+          "content"
+        ],
+        "properties": {
+          "emotion_tag": {
+            "type": "string"
+          },
+          "emotion_score": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "content": {
+            "type": "string"
+          },
+          "trigger_keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "risk_level": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ]
+          }
+        }
+      },
+      "PsychRecordResult": {
+        "type": "object",
+        "required": [
+          "record_id",
+          "alert_created"
+        ],
+        "properties": {
+          "record_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "alert_created": {
+            "type": "boolean"
+          },
+          "alert_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "risk_level": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ]
+          }
+        }
+      },
+      "QueryRunRequest": {
+        "type": "object",
+        "properties": {
+          "query_key": {
+            "type": "string",
+            "description": "与 question 二选一"
+          },
+          "question": {
+            "type": "string",
+            "description": "自然语言问题"
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "QueryResult": {
+        "type": "object",
+        "required": [
+          "columns",
+          "rows",
+          "row_count",
+          "nl2sql_used"
+        ],
+        "properties": {
+          "query_key": {
+            "type": "string"
+          },
+          "generated_sql": {
+            "type": "string",
+            "description": "NL2SQL 时回显给用户"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {}
+            }
+          },
+          "row_count": {
+            "type": "integer"
+          },
+          "duration_ms": {
+            "type": "integer"
+          },
+          "nl2sql_used": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ActionPrepareRequest": {
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "稳定动作标识，例如 student.leave.create"
+          },
+          "parameters": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "当前已收集的动作字段"
+          },
+          "chat_session_id": {
+            "type": "string",
+            "maxLength": 64
+          }
+        }
+      },
+      "ActionPrepareResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "action",
+          "missing_fields",
+          "errors",
+          "normalized_parameters"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "needs_input",
+              "ready",
+              "completed"
+            ]
+          },
+          "action": {
+            "type": "string"
+          },
+          "missing_fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActionMissingField"
+            }
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "normalized_parameters": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "confirmation_text": {
+            "type": "string",
+            "nullable": true
+          },
+          "action_token": {
+            "type": "string",
+            "nullable": true,
+            "description": "30 分钟有效且绑定操作人的待确认令牌"
+          },
+          "result": {
+            "nullable": true,
+            "description": "已完成动作的业务回执"
+          }
+        }
+      },
+      "ActionMissingField": {
+        "type": "object",
+        "required": [
+          "name",
+          "label",
+          "question"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          }
+        }
+      },
+      "ActionExecuteRequest": {
+        "type": "object",
+        "required": [
+          "action_token",
+          "confirmed"
+        ],
+        "properties": {
+          "action_token": {
+            "type": "string"
+          },
+          "confirmed": {
+            "type": "boolean",
+            "description": "仅当用户明确确认后传 true"
+          }
+        }
+      },
+      "ActionExecuteResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "action",
+          "created",
+          "message",
+          "result"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "completed"
+            ]
+          },
+          "action": {
+            "type": "string"
+          },
+          "created": {
+            "type": "boolean",
+            "description": "false 表示命中幂等回执"
+          },
+          "message": {
+            "type": "string"
+          },
+          "result": {
+            "description": "业务记录或动作结果"
+          }
+        }
+      },
+      "AnswerFeedbackCreateRequest": {
+        "type": "object",
+        "required": [
+          "session_id",
+          "rating"
+        ],
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "rating": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "comment": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      },
+      "AnswerFeedbackCreateResponse": {
+        "type": "object",
+        "required": [
+          "feedback_id",
+          "queued",
+          "message"
+        ],
+        "properties": {
+          "feedback_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "queued": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "AnswerCacheLookupRequest": {
+        "type": "object",
+        "required": [
+          "question",
+          "channel",
+          "knowledge_domain"
+        ],
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "site",
+              "student",
+              "employee"
+            ]
+          },
+          "knowledge_domain": {
+            "type": "string",
+            "maxLength": 64
+          }
+        }
+      },
+      "AnswerCacheLookupResult": {
+        "type": "object",
+        "required": [
+          "status",
+          "normalized_question",
+          "citations",
+          "hit_count"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "hit",
+              "miss",
+              "bypass"
+            ]
+          },
+          "cache_key": {
+            "type": "string"
+          },
+          "normalized_question": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          },
+          "citations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnswerCacheCitation"
+            }
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "hit_count": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "AnswerCacheCitation": {
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "snippet": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "score": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "AnswerCacheStoreRequest": {
+        "type": "object",
+        "required": [
+          "question",
+          "channel",
+          "knowledge_domain",
+          "answer"
+        ],
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "site",
+              "student",
+              "employee"
+            ]
+          },
+          "knowledge_domain": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "answer": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "source_metadata": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "AnswerCacheStoreResult": {
+        "type": "object",
+        "required": [
+          "stored"
+        ],
+        "properties": {
+          "stored": {
+            "type": "boolean"
+          },
+          "cache_key": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "responses": {
+      "Conflict": {
+        "description": "冲突（重复 / 状态不允许）",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "BadRequest": {
+        "description": "参数错误",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "无权限",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "资源不存在",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "未认证或 token 失效",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    }
+  }
+}

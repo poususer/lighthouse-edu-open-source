@@ -1,0 +1,4800 @@
+openapi: 3.0.3
+info:
+  title: 留学服务机构 AI 系统 API
+  version: 1.0.0
+  description: |
+    并行开发的唯一接口真相源。模块与章节对应关系见 05-module-plan.md。
+
+    章节：§1 Auth · §2 Admin · §3 Course · §4 Event · §5 Lead · §6 Profile ·
+    §7 DailyReport · §8 Student（§8.1 请假 / §8.2 投诉 / §8.3 心理 / §8.4 考务与进度 / §8.5 成绩）·
+    §9 Todo & Notification · §10 Query · §11 Internal（Dify 工具）· §12 Schemas
+
+    约定：
+    - 统一前缀 /api/v1；时间为 ISO 8601，金额单位元，ID 为 int64。
+    - 用户认证 `Authorization: Bearer <JWT>`。
+    - Dify 工具调用使用 `X-Service-Token` + `X-Acting-User-Id`，仅 /internal/** 有效。
+    - 错误统一返回 Error；分页统一 page / page_size / total。
+    - 未特别说明时，写接口仅 admin / employee / manager / team_leader 可调，学生只能操作自己的数据。
+servers:
+  - url: http://localhost:8000
+    description: 本机开发
+tags:
+  - {name: Auth, description: '§1 认证'}
+  - {name: Admin, description: '§2 用户与组织'}
+  - {name: Course, description: '§3 课程与项目'}
+  - {name: Event, description: '§4 活动与报名'}
+  - {name: Lead, description: '§5 意向客户'}
+  - {name: Profile, description: '§6 客户研判与文件'}
+  - {name: DailyReport, description: '§7 员工日报'}
+  - {name: SmartReport, description: '§7.5 智能报告（需求5）'}
+  - {name: Student, description: '§8 学生端（请假/投诉/心理/考务/进度/成绩）'}
+  - {name: Material, description: '§8.6 学生申请材料'}
+  - {name: MaterialTemplate, description: '§8.6 材料模板与 AI 清单抽取'}
+  - {name: DeadlineTemplate, description: '§8.7 学业节点模板与 AI 清单抽取'}
+  - {name: Todo, description: '§9 待办与通知'}
+  - {name: Query, description: '§10 自然语言查询'}
+  - {name: Internal, description: '§11 Dify 工具接口'}
+security:
+  - bearerAuth: []
+paths:
+
+  # ---------------- §1 Auth ----------------
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: 登录
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LoginRequest'}
+      responses:
+        '200':
+          description: 登录成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TokenResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      summary: 登出（客户端丢弃 token）
+      operationId: logout
+      responses:
+        '204': {description: 已登出}
+  /api/v1/auth/me:
+    get:
+      tags: [Auth]
+      summary: 当前用户
+      operationId: getMe
+      responses:
+        '200':
+          description: 当前用户
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CurrentUser'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/v1/auth/me/contact:
+    patch:
+      tags: [Auth]
+      summary: 修改自己的手机号
+      operationId: updateMyContact
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ContactUpdateRequest'}
+      responses:
+        '200':
+          description: 修改后的当前用户
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CurrentUser'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/v1/auth/change-password:
+    post:
+      tags: [Auth]
+      summary: 修改自己的密码
+      operationId: changePassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChangePasswordRequest'}
+      responses:
+        '204': {description: 已修改}
+        '400': {$ref: '#/components/responses/BadRequest'}
+  /api/v1/auth/chat-token:
+    post:
+      tags: [Auth]
+      summary: 签发聊天身份令牌（5 分钟，用于 Dify embed inputs）
+      operationId: issueChatToken
+      responses:
+        '200':
+          description: 聊天令牌
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ChatTokenResponse'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+
+  # ---------------- §2 Admin ----------------
+  /api/v1/admin/users:
+    get:
+      tags: [Admin]
+      summary: 用户列表
+      operationId: listUsers
+      parameters:
+        - {name: user_type, in: query, schema: {type: string, enum: [student, employee, admin]}}
+        - {name: keyword, in: query, schema: {type: string}, description: 用户名或姓名}
+        - {name: status, in: query, schema: {type: string, enum: [normal, disabled]}}
+        - {name: sort, in: query, schema: {type: string}, description: '排序字段：create_time、username、real_name；前缀 - 为降序，默认 -create_time'}
+        - {name: unassigned, in: query, schema: {type: boolean}, description: '仅返回部门为空或不在任何组织名里的在职员工（固定 user_type=employee、status=normal）'}
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 用户分页
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserPage'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      tags: [Admin]
+      summary: 新建用户
+      operationId: createUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UserCreateRequest'}
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/admin/users/{user_id}:
+    patch:
+      tags: [Admin]
+      summary: 修改用户（姓名/部门/角色/状态）
+      operationId: updateUser
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UserUpdateRequest'}
+      responses:
+        '200':
+          description: 已修改
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/admin/users/{user_id}/reset-password:
+    post:
+      tags: [Admin]
+      summary: 重置密码（返回一次性明文）
+      operationId: resetUserPassword
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: 新密码
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [temporary_password]
+                properties:
+                  temporary_password: {type: string}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/admin/organizations:
+    get:
+      tags: [Admin]
+      summary: 组织列表（平铺）
+      operationId: listOrganizations
+      responses:
+        '200':
+          description: 组织列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Organization'}
+    post:
+      tags: [Admin]
+      summary: 新建组织
+      operationId: createOrganization
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationCreateRequest'}
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Organization'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/admin/organizations/{org_id}:
+    patch:
+      tags: [Admin]
+      summary: 修改组织
+      operationId: updateOrganization
+      parameters:
+        - {name: org_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationUpdateRequest'}
+      responses:
+        '200':
+          description: 已修改
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Organization'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/admin/chat/usage:
+    get:
+      tags: [Admin]
+      summary: 对话用量汇总（管理员）
+      operationId: getChatUsage
+      parameters:
+        - {name: date, in: query, schema: {type: string, format: date}, description: 上海时区自然日；不传为今天}
+      responses:
+        '200':
+          description: 当天会话、消息和已上报 token 汇总
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ChatUsage'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+
+  /api/v1/admin/chat/limits/impact:
+    get:
+      tags: [Admin]
+      summary: 查看三类账号当天 AI 限额重置影响
+      operationId: getChatQuotaImpact
+      responses:
+        '200':
+          description: 北京时间内当天学生、员工和游客的用量影响
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ChatQuotaImpactResponse'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+
+  /api/v1/admin/chat/limits/reset-all:
+    post:
+      tags: [Admin]
+      summary: 按账号组批量重置当天 AI 限额
+      description: 仅清零北京时间内当天的每日用量和窗口用量，不删除聊天消息或 Dify 会话。
+      operationId: resetAllChatQuotas
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChatQuotaResetRequest'}
+      responses:
+        '200':
+          description: 实际重置影响；操作记录同时写入审计日志
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ChatQuotaResetResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+
+  /api/v1/admin/ai-answer-cache/stats:
+    get:
+      tags: [Admin]
+      summary: 知识问答缓存统计
+      operationId: getAnswerCacheStats
+      parameters:
+        - {name: channel, in: query, schema: {type: string, enum: [site, student, employee]}}
+        - {name: access_scope, in: query, schema: {type: string, enum: [anonymous, student, staff, admin]}}
+        - {name: knowledge_domain, in: query, schema: {type: string}}
+      responses:
+        '200':
+          description: 按频道、权限和知识域聚合的命中统计
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AnswerCacheStats'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/admin/ai-answer-cache:
+    delete:
+      tags: [Admin]
+      summary: 按频道和可选权限/知识域清理缓存
+      operationId: invalidateAnswerCacheScope
+      parameters:
+        - {name: channel, in: query, required: true, schema: {type: string, enum: [site, student, employee]}}
+        - {name: access_scope, in: query, schema: {type: string, enum: [anonymous, student, staff, admin]}}
+        - {name: knowledge_domain, in: query, schema: {type: string}}
+      responses:
+        '200':
+          description: 清理结果
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AnswerCacheScopeDeleteResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/admin/ai-answer-cache/{cache_key}:
+    delete:
+      tags: [Admin]
+      summary: 按缓存键清理单条缓存
+      operationId: invalidateAnswerCacheEntry
+      parameters:
+        - {name: cache_key, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: 清理结果
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AnswerCacheEntryDeleteResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+
+  /api/v1/admin/ai/quality/feedback:
+    get:
+      tags: [Admin]
+      summary: 查询低分和未解决的 AI 回答反馈
+      operationId: listAnswerFeedback
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [open, reviewed, resolved]}}
+        - {name: channel, in: query, schema: {type: string, enum: [site, student, employee]}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+      responses:
+        '200':
+          description: 反馈列表
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AnswerFeedbackList'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/admin/ai/quality/feedback/{feedback_id}:
+    patch:
+      tags: [Admin]
+      summary: 处置 AI 回答反馈
+      operationId: updateAnswerFeedback
+      parameters:
+        - {name: feedback_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AnswerFeedbackUpdateRequest'}
+      responses:
+        '200':
+          description: 更新后的反馈
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AnswerFeedback'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/admin/ai/quality/metrics:
+    get:
+      tags: [Admin]
+      summary: 对话动作、缓存和未解决问答质量指标
+      operationId: getConversationQualityMetrics
+      parameters:
+        - {name: days, in: query, schema: {type: integer, minimum: 1, maximum: 90, default: 7}}
+      responses:
+        '200':
+          description: 聚合指标
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ConversationQualityMetrics'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+
+  /api/v1/admin/audit-logs:
+    get:
+      tags: [Admin]
+      summary: 操作审计查询（仅管理员，只读）
+      operationId: listAuditLogs
+      parameters:
+        - {name: actor_user_id, in: query, schema: {type: integer, format: int64}}
+        - {name: operation_id, in: query, schema: {type: string}}
+        - {name: action, in: query, schema: {type: string}}
+        - {name: object_type, in: query, schema: {type: string}}
+        - {name: object_id, in: query, schema: {type: string}}
+        - {name: result, in: query, schema: {type: string, enum: [success, failed]}}
+        - {name: start_time, in: query, schema: {type: string, format: date-time}}
+        - {name: end_time, in: query, schema: {type: string, format: date-time}}
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 审计记录
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AuditLogPage'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+
+  # ---------------- §3 Course ----------------
+  /api/v1/courses:
+    get:
+      tags: [Course]
+      summary: 课程/项目列表（公开）
+      operationId: listCourses
+      parameters:
+        - {name: category, in: query, schema: {type: string}}
+        - {name: keyword, in: query, schema: {type: string}}
+        - {name: status, in: query, schema: {type: integer, enum: [0, 1]}, description: 1 上架 0 下架}
+        - {name: sort, in: query, schema: {type: string}, description: '排序字段：create_time、price、project_name；前缀 - 为降序，默认 -create_time'}
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 课程分页
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CoursePage'}
+  /api/v1/courses/{course_id}:
+    get:
+      tags: [Course]
+      summary: 课程详情
+      operationId: getCourse
+      parameters:
+        - {name: course_id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: 课程
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Course'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/admin/courses:
+    post:
+      tags: [Course]
+      summary: 新建课程
+      operationId: createCourse
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CourseWriteRequest'}
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Course'}
+  /api/v1/admin/courses/{course_id}:
+    patch:
+      tags: [Course]
+      summary: 修改课程
+      operationId: updateCourse
+      parameters:
+        - {name: course_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CourseUpdateRequest'}
+      responses:
+        '200':
+          description: 已修改
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Course'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    delete:
+      tags: [Course]
+      summary: 下架课程（软删，status=0）
+      operationId: deleteCourse
+      parameters:
+        - {name: course_id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '204': {description: 已下架}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  # ---------------- §4 Event ----------------
+  /api/v1/events:
+    get:
+      tags: [Event]
+      summary: 活动列表（公开）
+      operationId: listEvents
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [upcoming, ongoing, ended, cancelled]}}
+        - {name: event_type, in: query, schema: {type: string, enum: [online, offline, hybrid]}}
+        - {name: sort, in: query, schema: {type: string}, description: '排序字段：start_time、create_time；前缀 - 为降序，默认 -start_time'}
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 活动分页
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EventPage'}
+  /api/v1/events/{event_id}:
+    get:
+      tags: [Event]
+      summary: 活动详情
+      operationId: getEvent
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: 活动
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Event'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/events/{event_id}/registrations:
+    get:
+      tags: [Event]
+      summary: 报名名单（员工）
+      operationId: listEventRegistrations
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - {name: sort, in: query, schema: {type: string}, description: '排序字段：create_time、status；前缀 - 为降序，默认 -create_time'}
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 报名分页
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RegistrationPage'}
+    post:
+      tags: [Event]
+      summary: 报名活动（访客或登录用户）
+      operationId: registerForEvent
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RegistrationCreateRequest'}
+      responses:
+        '201':
+          description: 报名成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Registration'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/events/{event_id}/checkin:
+    get:
+      tags: [Event]
+      summary: 签到页信息（公开，校验签到码）
+      operationId: getEventCheckinInfo
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - {name: code, in: query, required: true, schema: {type: string}, description: 二维码里的签到码}
+      responses:
+        '200':
+          description: 活动信息与签到是否开放
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EventCheckinInfo'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    post:
+      tags: [Event]
+      summary: 现场自助签到（公开）
+      operationId: checkInEvent
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EventCheckinRequest'}
+      responses:
+        '200':
+          description: 签到结果；重复扫码 already_checked_in=true
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EventCheckinResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {description: 请求过于频繁（同一 IP 每分钟 10 次，同一联系方式每分钟 3 次）}
+  /api/v1/registrations/{registration_id}:
+    patch:
+      tags: [Event]
+      summary: 更新报名状态（签到/取消）
+      operationId: updateRegistration
+      parameters:
+        - $ref: '#/components/parameters/RegistrationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RegistrationUpdateRequest'}
+      responses:
+        '200':
+          description: 已更新
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Registration'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/admin/events:
+    post:
+      tags: [Event]
+      summary: 新建活动
+      operationId: createEvent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EventWriteRequest'}
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Event'}
+  /api/v1/admin/events/{event_id}:
+    patch:
+      tags: [Event]
+      summary: 修改活动
+      operationId: updateEvent
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EventUpdateRequest'}
+      responses:
+        '200':
+          description: 已修改
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Event'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/admin/events/{event_id}/checkin:
+    get:
+      tags: [Event]
+      summary: 查看签到状态（管理员）
+      operationId: getEventCheckin
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: 签到开关与签到码
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EventCheckinState'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    post:
+      tags: [Event]
+      summary: 开启 / 关闭签到或重新生成签到码（管理员）
+      operationId: updateEventCheckin
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EventCheckinUpdateRequest'}
+      responses:
+        '200':
+          description: 更新后的签到状态
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EventCheckinState'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  # ---------------- §5 Lead ----------------
+  /api/v1/leads:
+    get:
+      tags: [Lead]
+      summary: 意向客户列表
+      operationId: listLeads
+      parameters:
+        - {name: pool, in: query, schema: {type: boolean, default: false}, description: 只列出公共池内可认领线索}
+        - {name: status, in: query, schema: {type: string, enum: [new, contacting, qualified, signed, lost]}}
+        - {name: statuses, in: query, schema: {type: string}, description: '逗号分隔的多个状态，例如 qualified,contacting；与 status 同时传时取交集'}
+        - {name: owner_id, in: query, schema: {type: integer, format: int64}}
+        - {name: keyword, in: query, schema: {type: string}}
+        - {name: source_channel, in: query, schema: {type: string}}
+        - {name: has_pending_contract, in: query, schema: {type: boolean}, description: true 只看有待复核合同的线索，false 排除待复核合同}
+        - {name: has_student, in: query, schema: {type: boolean}, description: true 只看已开学生账号的线索，false 只看未开号的已签约线索}
+        - {name: sort, in: query, schema: {type: string}, description: '排序字段：create_time、last_contact_time、status；前缀 - 为降序，默认先按状态（新线索在前）再按 -create_time'}
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 线索分页
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LeadPage'}
+    post:
+      tags: [Lead]
+      summary: 新建线索
+      operationId: createLead
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LeadCreateRequest'}
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Lead'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/leads/{lead_id}:
+    get:
+      tags: [Lead]
+      summary: 线索详情（含跟进记录与研判摘要）
+      operationId: getLead
+      parameters:
+        - $ref: '#/components/parameters/LeadId'
+      responses:
+        '200':
+          description: 线索详情
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LeadDetail'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      tags: [Lead]
+      summary: 更新线索（状态/负责人/备注）
+      operationId: updateLead
+      parameters:
+        - $ref: '#/components/parameters/LeadId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LeadUpdateRequest'}
+      responses:
+        '200':
+          description: 已更新
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Lead'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/leads/{lead_id}/claim:
+    post:
+      tags: [Lead]
+      summary: 认领公共池线索
+      operationId: claimLead
+      parameters:
+        - $ref: '#/components/parameters/LeadId'
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Lead'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/leads/{lead_id}/release:
+    post:
+      tags: [Lead]
+      summary: 退回公共池
+      operationId: releaseLead
+      parameters:
+        - $ref: '#/components/parameters/LeadId'
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Lead'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/leads/{lead_id}/convert-to-student:
+    post:
+      tags: [Lead]
+      summary: 签约后开通学生账号
+      operationId: convertLeadToStudent
+      parameters:
+        - $ref: '#/components/parameters/LeadId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConvertLeadToStudentRequest'}
+      responses:
+        '201':
+          description: 账号与档案已创建，临时密码只在此返回
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StudentAccount'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/leads/{lead_id}/follow-ups:
+    post:
+      tags: [Lead]
+      summary: 新增跟进记录
+      description: 只记录接触和最近联系时间，不改变线索状态；进入正式沟通请调用 startLeadCommunication。
+      operationId: addFollowUp
+      parameters:
+        - $ref: '#/components/parameters/LeadId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FollowUpCreateRequest'}
+      responses:
+        '201':
+          description: 已记录
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FollowUp'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/leads/{lead_id}/start-communication:
+    post:
+      tags: [Lead]
+      summary: 开始正式沟通
+      description: 仅已研判（qualified）线索可用，负责人或管理者操作；成功后进入 contacting。写跟进不会自动触发。
+      operationId: startLeadCommunication
+      parameters:
+        - $ref: '#/components/parameters/LeadId'
+      responses:
+        '200':
+          description: 已进入正式沟通
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Lead'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/leads/{lead_id}/contracts:
+    get:
+      tags: [Lead]
+      summary: 签约材料与审核记录
+      operationId: listLeadContracts
+      parameters:
+        - $ref: '#/components/parameters/LeadId'
+      responses:
+        '200':
+          description: 该线索的提交与审核记录，按提交时间倒序
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ContractList'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    post:
+      tags: [Lead]
+      summary: 提交签约材料并触发 AI 审核
+      operationId: submitLeadContract
+      parameters:
+        - $ref: '#/components/parameters/LeadId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ContractSubmitRequest'}
+      responses:
+        '201':
+          description: 提交记录；AI 通过时线索自动置为已签约，否则保持原状态并转人工复核
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LeadContract'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/leads/{lead_id}/contracts/{contract_id}/review:
+    post:
+      tags: [Lead]
+      summary: 人工复核签约材料（放行或退回）
+      description: 任何员工都可以复核；放行后线索置为已签约，退回时复核意见必填。
+      operationId: reviewLeadContract
+      parameters:
+        - $ref: '#/components/parameters/LeadId'
+        - {name: contract_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ContractReviewRequest'}
+      responses:
+        '200':
+          description: 复核结果；放行后线索置为已签约
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LeadContract'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/contracts/pending:
+    get:
+      tags: [Lead]
+      summary: 待人工复核的签约材料
+      description: 所有员工共用一条复核队列；复核用于确认 AI 判定，不受线索可见范围限制。
+      operationId: listPendingContracts
+      responses:
+        '200':
+          description: 待复核合同，按提交时间正序
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PendingContractList'}
+  /api/v1/leads/{lead_id}/student-draft:
+    post:
+      tags: [Lead]
+      summary: AI 起草学籍（只返回建议，不落库）
+      operationId: draftLeadStudent
+      parameters:
+        - $ref: '#/components/parameters/LeadId'
+      responses:
+        '200':
+          description: 建议字段与各自依据
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StudentDraft'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503':
+          description: AI 起草服务不可用
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+
+  # ---------------- §6 Profile ----------------
+  /api/v1/files:
+    post:
+      tags: [Profile]
+      summary: 上传文件（简历/证明材料）
+      operationId: uploadFile
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, format: binary}
+      responses:
+        '201':
+          description: 已上传
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FileRef'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+  /api/v1/files/{file_id}:
+    get:
+      tags: [Profile]
+      summary: 下载文件
+      operationId: downloadFile
+      parameters:
+        - {name: file_id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: 文件流
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/leads/{lead_id}/profile:
+    get:
+      tags: [Profile]
+      summary: 线索关联的研判详情
+      description: 查看权限跟随线索可见范围；线索还没有研判时返回 404。
+      operationId: getLeadProfile
+      parameters:
+        - {name: lead_id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: 研判详情
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Profile'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/profiles/evaluate:
+    post:
+      tags: [Profile]
+      summary: 客户研判（文本或已上传文件）
+      description: 研判记录独立于线索；传 lead_id 时回写该线索并把 new 推进到 qualified，不会自动创建线索。
+      operationId: evaluateProfile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProfileEvaluateRequest'}
+      responses:
+        '200':
+          description: 研判结果
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Profile'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '422':
+          description: 无法解析的输入
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+  /api/v1/profiles:
+    get:
+      tags: [Profile]
+      summary: 研判记录列表
+      operationId: listProfiles
+      parameters:
+        - {name: match_result, in: query, schema: {type: string, enum: [matched, partial, not_matched]}}
+        - {name: matched_product, in: query, schema: {type: string}}
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 研判分页
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProfilePage'}
+  /api/v1/profiles/{profile_id}:
+    get:
+      tags: [Profile]
+      summary: 研判详情
+      operationId: getProfile
+      parameters:
+        - {name: profile_id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: 研判结果
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Profile'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  # ---------------- §7 DailyReport ----------------
+  /api/v1/daily-reports:
+    post:
+      tags: [DailyReport]
+      summary: 口述日报结构化（生成草稿）
+      operationId: createDailyReport
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DailyReportCreateRequest'}
+      responses:
+        '201':
+          description: 草稿
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DailyReport'}
+        '409':
+          description: 当天已有日报（用 PATCH 更新）
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+    get:
+      tags: [DailyReport]
+      summary: 日报列表
+      operationId: listDailyReports
+      parameters:
+        - {name: employee_id, in: query, schema: {type: integer, format: int64}}
+        - {name: from, in: query, schema: {type: string, format: date}}
+        - {name: to, in: query, schema: {type: string, format: date}}
+        - {name: status, in: query, schema: {type: string, enum: [draft, submitted]}}
+        - {name: sort, in: query, schema: {type: string}, description: '排序字段：report_date；前缀 - 为降序，默认 -report_date'}
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 日报分页
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DailyReportPage'}
+  /api/v1/daily-reports/summary:
+    get:
+      tags: [DailyReport]
+      summary: 团队日报汇总（管理日报查阅）
+      operationId: getDailyReportSummary
+      parameters:
+        - {name: from, in: query, required: true, schema: {type: string, format: date}}
+        - {name: to, in: query, required: true, schema: {type: string, format: date}}
+        - {name: department_id, in: query, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: 汇总
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DailyReportSummary'}
+  /api/v1/daily-reports/{report_id}:
+    get:
+      tags: [DailyReport]
+      summary: 日报详情
+      operationId: getDailyReport
+      parameters:
+        - {name: report_id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: 日报
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DailyReport'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      tags: [DailyReport]
+      summary: 修改 / 提交日报
+      operationId: updateDailyReport
+      parameters:
+        - {name: report_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DailyReportUpdateRequest'}
+      responses:
+        '200':
+          description: 已更新
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DailyReport'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: 日报已锁定或状态不允许修改
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+  /api/v1/daily-reports/{report_id}/reopen:
+    post:
+      tags: [DailyReport]
+      summary: 主管退回已提交日报并重新开放修改
+      operationId: reopenDailyReport
+      parameters:
+        - {name: report_id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: 已退回
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DailyReport'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: 日报不是已提交状态或修改窗口仍然开放
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+  /api/v1/daily-reports/{report_id}/history:
+    get:
+      tags: [DailyReport]
+      summary: 日报版本与退回历史
+      operationId: listDailyReportHistory
+      parameters:
+        - {name: report_id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: 按时间升序排列的版本和退回事件
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DailyReportHistory'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  # ---------------- §7.5 SmartReport ----------------
+  /api/v1/reports:
+    post:
+      tags: [SmartReport]
+      summary: 生成智能报告（经理、管理员）
+      operationId: generateReport
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReportGenerateRequest'}
+      responses:
+        '201':
+          description: 报告记录；指标始终返回，AI 洞察撰写失败时 status=failed 并附 error_message
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SmartReport'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '503':
+          description: 报告撰写服务不可用
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    get:
+      tags: [SmartReport]
+      summary: 智能报告列表
+      operationId: listReports
+      parameters:
+        - {name: type, in: query, schema: {$ref: '#/components/schemas/ReportType'}}
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 报告分页
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SmartReportPage'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/reports/{report_id}:
+    get:
+      tags: [SmartReport]
+      summary: 智能报告详情
+      operationId: getReport
+      parameters:
+        - {name: report_id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: 报告详情
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SmartReport'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  # ---------------- §8 Student ----------------
+  /api/v1/students/me:
+    get:
+      tags: [Student]
+      summary: 我的学生档案
+      operationId: getMyStudentInfo
+      responses:
+        '200':
+          description: 学生信息
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StudentInfo'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/students:
+    get:
+      tags: [Student]
+      summary: 学生花名册（按角色过滤）
+      operationId: listStudents
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 学生分页；管理员看全部，主管看本部门，班主任看自己学生，普通员工看自己负责的
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StudentRosterPage'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/students/{student_id}:
+    get:
+      tags: [Student]
+      summary: 学生档案详情（员工）
+      operationId: getStudentProfile
+      parameters:
+        - {name: student_id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: 学生档案
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StudentProfile'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      tags: [Student]
+      summary: 维护学生档案（员工）
+      operationId: updateStudentProfile
+      parameters:
+        - {name: student_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StudentProfileUpdateRequest'}
+      responses:
+        '200':
+          description: 更新后的学生档案
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StudentProfile'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/students/{student_id}/transfer:
+    post:
+      tags: [Student]
+      summary: 转班主任（当前班主任或管理员）
+      operationId: transferStudent
+      parameters:
+        - {name: student_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StudentTransferRequest'}
+      responses:
+        '200':
+          description: 转交摘要
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StudentTransferResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/students/me/deadlines:
+    get:
+      tags: [Student]
+      summary: 我的学业节点（§8.4）
+      operationId: listMyDeadlines
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [pending, reminded, done, missed]}}
+      responses:
+        '200':
+          description: 节点列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Deadline'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/students/me/progress:
+    get:
+      tags: [Student]
+      summary: 我的申请进度（§8.4）
+      operationId: listMyProgress
+      responses:
+        '200':
+          description: 进度列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ApplicationProgress'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/students/me/scores:
+    get:
+      tags: [Student]
+      summary: 我的成绩（§8.5）
+      operationId: listMyScores
+      responses:
+        '200':
+          description: 成绩列表
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScoreList'}
+  /api/v1/students/me/event-registrations:
+    get:
+      tags: [Student]
+      summary: 我的活动报名（仅学生）
+      operationId: listMyEventRegistrations
+      responses:
+        '200':
+          description: 本人报名记录，按提交时间倒序
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Registration'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/students/{student_id}/scores:
+    get:
+      tags: [Student]
+      summary: 学生成绩查询（员工，§8.5）
+      operationId: listStudentScores
+      parameters:
+        - {name: student_id, in: path, required: true, schema: {type: integer, format: int64}}
+        - {name: semester, in: query, schema: {type: string}}
+      responses:
+        '200':
+          description: 成绩列表
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScoreList'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    post:
+      tags: [Student]
+      summary: 录入成绩（员工，§8.5）
+      operationId: createStudentScore
+      parameters:
+        - {name: student_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ScoreCreateRequest'}
+      responses:
+        '201':
+          description: 已录入
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Score'}
+        '409':
+          description: 同课程同学期已存在（用 PATCH 更新）
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+  /api/v1/scores/{score_id}:
+    patch:
+      tags: [Student]
+      summary: 修改成绩（员工，§8.5）
+      operationId: updateStudentScore
+      parameters:
+        - {name: score_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ScoreUpdateRequest'}
+      responses:
+        '200':
+          description: 已修改
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Score'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/leave-requests:
+    post:
+      tags: [Student]
+      summary: 提交请假（§8.1）
+      operationId: createLeaveRequest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LeaveCreateRequest'}
+      responses:
+        '201':
+          description: 已提交
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LeaveRequest'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+    get:
+      tags: [Student]
+      summary: 请假列表（学生看自己，员工看辖区）
+      operationId: listLeaveRequests
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [pending, approved, rejected, cancelled]}}
+        - {name: student_id, in: query, schema: {type: integer, format: int64}}
+        - {name: sort, in: query, schema: {type: string}, description: '排序字段：create_time、start_time；前缀 - 为降序，默认 -create_time'}
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 请假分页
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LeaveRequestPage'}
+  /api/v1/leave-requests/{request_id}/decision:
+    post:
+      tags: [Student]
+      summary: 审批请假（§8.1）
+      operationId: decideLeaveRequest
+      parameters:
+        - {name: request_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LeaveDecisionRequest'}
+      responses:
+        '200':
+          description: 已审批
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LeaveRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: 已审批过
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+  /api/v1/feedback-tickets:
+    post:
+      tags: [Student]
+      summary: 提交投诉/建议（§8.2）
+      operationId: createFeedbackTicket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FeedbackCreateRequest'}
+      responses:
+        '201':
+          description: 已提交
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FeedbackTicket'}
+    get:
+      tags: [Student]
+      summary: 工单列表
+      operationId: listFeedbackTickets
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [pending, processing, resolved, closed]}}
+        - {name: category, in: query, schema: {type: string}}
+        - {name: assignee_id, in: query, schema: {type: integer, format: int64}}
+        - {name: student_id, in: query, schema: {type: integer, format: int64}, description: 按学生过滤；仍受当前角色可见范围限制}
+        - {name: sort, in: query, schema: {type: string}, description: '排序字段：create_time、priority；前缀 - 为降序，默认 -create_time；priority 按紧急→高→中→低'}
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 工单分页
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FeedbackTicketPage'}
+  /api/v1/feedback-tickets/{ticket_id}:
+    get:
+      tags: [Student]
+      summary: 工单详情
+      operationId: getFeedbackTicket
+      parameters:
+        - {name: ticket_id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: 工单
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FeedbackTicket'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      tags: [Student]
+      summary: 工单流转（认领/改优先级/置为处理中）
+      operationId: updateFeedbackTicket
+      parameters:
+        - {name: ticket_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FeedbackUpdateRequest'}
+      responses:
+        '200':
+          description: 已更新
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FeedbackTicket'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/feedback-tickets/{ticket_id}/resolve:
+    post:
+      tags: [Student]
+      summary: 解决工单并通知学生（§8.2）
+      operationId: resolveFeedbackTicket
+      parameters:
+        - {name: ticket_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FeedbackResolveRequest'}
+      responses:
+        '200':
+          description: 已解决
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FeedbackTicket'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/feedback-tickets/{ticket_id}/satisfaction:
+    post:
+      tags: [Student]
+      summary: 学生对处理结果评分（§8.2）
+      operationId: rateFeedbackTicket
+      parameters:
+        - {name: ticket_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SatisfactionRequest'}
+      responses:
+        '200':
+          description: 已评分
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FeedbackTicket'}
+  /api/v1/psych/alerts:
+    get:
+      tags: [Student]
+      summary: 心理预警列表（§8.3）
+      operationId: listPsychAlerts
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [pending, following, resolved, dismissed]}}
+        - {name: risk_level, in: query, schema: {type: string, enum: [low, medium, high]}}
+        - {name: sort, in: query, schema: {type: string}, description: '排序字段：risk_level、create_time；前缀 - 为降序，默认风险高→低再 -create_time'}
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 预警分页
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PsychAlertPage'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/psych/alerts/{alert_id}:
+    patch:
+      tags: [Student]
+      summary: 跟进预警（§8.3）
+      operationId: updatePsychAlert
+      parameters:
+        - {name: alert_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PsychAlertUpdateRequest'}
+      responses:
+        '200':
+          description: 已更新
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PsychAlert'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: 预警已关闭
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+  /api/v1/students/{student_id}/psych-profile:
+    get:
+      tags: [Student]
+      summary: 学生心理画像（§8.3）
+      operationId: getPsychProfile
+      parameters:
+        - {name: student_id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: 心理画像
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PsychProfile'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  # ---------------- §9 Todo & Notification ----------------
+  /api/v1/todos:
+    get:
+      tags: [Todo]
+      summary: 我的待办
+      operationId: listTodos
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [pending, in_progress, done, cancelled]}}
+        - {name: todo_type, in: query, schema: {type: string, enum: [leave_approval, complaint_follow, report_remind, custom]}}
+        - {name: sort, in: query, schema: {type: string}, description: '排序字段：create_time、due_time、priority；前缀 - 为降序，默认 -create_time；priority 按紧急→高→中→低'}
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 待办分页
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TodoPage'}
+  /api/v1/todos/{todo_id}:
+    patch:
+      tags: [Todo]
+      summary: 更新待办状态
+      operationId: updateTodo
+      parameters:
+        - {name: todo_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TodoUpdateRequest'}
+      responses:
+        '200':
+          description: 已更新
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Todo'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/notifications:
+    get:
+      tags: [Todo]
+      summary: 我的通知
+      operationId: listNotifications
+      parameters:
+        - {name: unread_only, in: query, schema: {type: boolean, default: false}}
+        - {name: sort, in: query, schema: {type: string}, description: '排序字段：create_time；前缀 - 为降序，默认 -create_time'}
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 通知分页
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NotificationPage'}
+  /api/v1/notifications/{notification_id}/read:
+    patch:
+      tags: [Todo]
+      summary: 标记已读
+      operationId: readNotification
+      parameters:
+        - {name: notification_id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: 已读
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Notification'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/org:
+    get:
+      tags: [Admin]
+      summary: 组织架构树（员工可查）
+      operationId: getOrgTree
+      responses:
+        '200':
+          description: 组织树
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/OrganizationTreeNode'}
+
+  # ---------------- §10 Query ----------------
+  /api/v1/query/templates:
+    get:
+      tags: [Query]
+      summary: 可用查询模板（白名单）
+      operationId: listQueryTemplates
+      responses:
+        '200':
+          description: 模板列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/QueryTemplate'}
+  /api/v1/query/run:
+    post:
+      tags: [Query]
+      summary: 执行查询（模板优先，NL2SQL 兜底）
+      operationId: runQuery
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/QueryRunRequest'}
+      responses:
+        '200':
+          description: 查询结果
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/QueryResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403':
+          description: SQL 未通过护栏
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+
+  # ---------------- §11 Internal（Dify 工具） ----------------
+  /api/v1/internal/ai/chat/init:
+    post:
+      tags: [Internal]
+      summary: 会话初始化（换取身份，建 chat_session）
+      operationId: aiChatInit
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUserOptional'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChatInitRequest'}
+      responses:
+        '200':
+          description: 会话上下文
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ChatInitResponse'}
+        '429':
+          description: 单窗口或每日用户消息额度已用完；details.reason 为 window_turns 或 daily_turns
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+  /api/v1/internal/ai/chat/log:
+    post:
+      tags: [Internal]
+      summary: 记录一轮消息
+      operationId: aiChatLog
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUserOptional'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChatLogRequest'}
+      responses:
+        '204': {description: 已记录}
+        '429':
+          description: 当前会话轮次已达上限
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+  /api/v1/internal/ai/courses:
+    get:
+      tags: [Internal]
+      summary: 课程检索
+      operationId: aiListCourses
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUserOptional'
+        - {name: category, in: query, schema: {type: string}}
+        - {name: keyword, in: query, schema: {type: string}}
+      responses:
+        '200':
+          description: 课程列表
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CoursePage'}
+  /api/v1/internal/ai/courses/recommend:
+    post:
+      tags: [Internal]
+      summary: 按客户背景推荐课程
+      operationId: aiRecommendCourses
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUserOptional'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CourseRecommendRequest'}
+      responses:
+        '200':
+          description: 推荐列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CourseRecommendation'}
+  /api/v1/internal/ai/events:
+    get:
+      tags: [Internal]
+      summary: 活动检索
+      operationId: aiListEvents
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUserOptional'
+        - {name: status, in: query, schema: {type: string, enum: [upcoming, ongoing, ended, cancelled]}}
+      responses:
+        '200':
+          description: 活动列表
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EventPage'}
+  /api/v1/internal/ai/registrations:
+    post:
+      tags: [Internal]
+      summary: 活动报名（同时建线索）
+      operationId: aiCreateRegistration
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUserOptional'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AiRegistrationRequest'}
+      responses:
+        '201':
+          description: 报名结果
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AiRegistrationResponse'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/internal/ai/leads/upsert:
+    post:
+      tags: [Internal]
+      summary: 写入意向客户（按手机号去重）
+      operationId: aiUpsertLead
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUserOptional'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AiLeadUpsertRequest'}
+      responses:
+        '200':
+          description: 线索
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Lead'}
+  /api/v1/internal/ai/leads/search:
+    get:
+      tags: [Internal]
+      summary: 按姓名/电话/状态检索线索
+      operationId: aiSearchLeads
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUser'
+        - {name: keyword, in: query, schema: {type: string}}
+        - {name: status, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, default: 20, maximum: 50}}
+      responses:
+        '200':
+          description: 线索列表
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LeadList'}
+  /api/v1/internal/ai/follow-ups:
+    post:
+      tags: [Internal]
+      summary: 写入跟进记录
+      operationId: aiAddFollowUp
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUser'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AiFollowUpRequest'}
+      responses:
+        '201':
+          description: 已记录
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FollowUp'}
+  /api/v1/internal/ai/profiles/evaluate:
+    post:
+      tags: [Internal]
+      summary: 研判（Dify 抽取后回传）
+      operationId: aiEvaluateProfile
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUser'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AiProfileEvaluateRequest'}
+      responses:
+        '200':
+          description: 研判结果
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Profile'}
+  /api/v1/internal/ai/daily-reports:
+    post:
+      tags: [Internal]
+      summary: 日报结构化结果写入
+      operationId: aiCreateDailyReport
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUser'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AiDailyReportRequest'}
+      responses:
+        '201':
+          description: 日报草稿
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DailyReport'}
+  /api/v1/internal/ai/leave-requests:
+    post:
+      tags: [Internal]
+      summary: 提交请假
+      operationId: aiCreateLeaveRequest
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUser'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LeaveCreateRequest'}
+      responses:
+        '201':
+          description: 已提交
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LeaveRequest'}
+    get:
+      tags: [Internal]
+      summary: 请假查询（按身份）
+      operationId: aiListLeaveRequests
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUser'
+        - {name: status, in: query, schema: {type: string}}
+      responses:
+        '200':
+          description: 请假列表
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LeaveRequestPage'}
+  /api/v1/internal/ai/leave-requests/{request_id}/decision:
+    post:
+      tags: [Internal]
+      summary: 审批请假
+      operationId: aiDecideLeaveRequest
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUser'
+        - {name: request_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LeaveDecisionRequest'}
+      responses:
+        '200':
+          description: 已审批
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LeaveRequest'}
+  /api/v1/internal/ai/feedback-tickets:
+    post:
+      tags: [Internal]
+      summary: 提交投诉
+      operationId: aiCreateFeedbackTicket
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUser'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FeedbackCreateRequest'}
+      responses:
+        '201':
+          description: 工单
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FeedbackTicket'}
+    get:
+      tags: [Internal]
+      summary: 工单查询
+      operationId: aiListFeedbackTickets
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUser'
+        - {name: status, in: query, schema: {type: string}}
+      responses:
+        '200':
+          description: 工单列表
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FeedbackTicketPage'}
+  /api/v1/internal/ai/feedback-tickets/{ticket_id}:
+    patch:
+      tags: [Internal]
+      summary: 工单流转（员工指令式更新）
+      operationId: aiUpdateFeedbackTicket
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUser'
+        - {name: ticket_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FeedbackUpdateRequest'}
+      responses:
+        '200':
+          description: 已更新
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FeedbackTicket'}
+  /api/v1/internal/ai/scores:
+    get:
+      tags: [Internal]
+      summary: 成绩查询（学生本人或员工指定学生）
+      operationId: aiListScores
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUser'
+        - {name: student_id, in: query, schema: {type: integer, format: int64}}
+        - {name: semester, in: query, schema: {type: string}}
+      responses:
+        '200':
+          description: 成绩列表
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScoreList'}
+    post:
+      tags: [Internal]
+      summary: 成绩录入
+      operationId: aiCreateScore
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUser'
+        - {name: student_id, in: query, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ScoreCreateRequest'}
+      responses:
+        '201':
+          description: 已录入
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Score'}
+  /api/v1/internal/ai/deadlines:
+    get:
+      tags: [Internal]
+      summary: 学业节点查询（按身份）
+      operationId: aiListDeadlines
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUser'
+      responses:
+        '200':
+          description: 节点列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Deadline'}
+  /api/v1/internal/ai/progress:
+    get:
+      tags: [Internal]
+      summary: 申请进度查询（按身份）
+      operationId: aiListProgress
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUser'
+      responses:
+        '200':
+          description: 进度列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ApplicationProgress'}
+  /api/v1/internal/ai/todos:
+    get:
+      tags: [Internal]
+      summary: 待办查询
+      operationId: aiListTodos
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUser'
+      responses:
+        '200':
+          description: 待办列表
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TodoPage'}
+  /api/v1/internal/ai/psych/records:
+    post:
+      tags: [Internal]
+      summary: 写情绪记录，必要时触发预警
+      operationId: aiLogPsychRecord
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUser'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PsychRecordRequest'}
+      responses:
+        '201':
+          description: 记录结果
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PsychRecordResult'}
+  /api/v1/internal/ai/query/run:
+    post:
+      tags: [Internal]
+      summary: 自然语言查询（混合路由）
+      operationId: aiRunQuery
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUser'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/QueryRunRequest'}
+      responses:
+        '200':
+          description: 查询结果
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/QueryResult'}
+        '403':
+          description: 未通过护栏
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+  /api/v1/internal/ai/actions/prepare:
+    post:
+      tags: [Internal]
+      summary: 补齐对话动作所需信息并生成待确认操作
+      operationId: aiPrepareAction
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUser'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ActionPrepareRequest'}
+      responses:
+        '200':
+          description: 需要补充信息、等待确认或操作已完成
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ActionPrepareResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/internal/ai/actions/execute:
+    post:
+      tags: [Internal]
+      summary: 确认并幂等执行对话动作
+      operationId: aiExecuteAction
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUser'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ActionExecuteRequest'}
+      responses:
+        '200':
+          description: 操作已完成或命中幂等回执
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ActionExecuteResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/internal/ai/quality/feedback:
+    post:
+      tags: [Internal]
+      summary: 提交一次 AI 回答评分
+      operationId: submitAnswerFeedback
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUserOptional'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AnswerFeedbackCreateRequest'}
+      responses:
+        '200':
+          description: 已记录评分，低分会进入改进队列
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AnswerFeedbackCreateResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/internal/ai/answer-cache/lookup:
+    post:
+      tags: [Internal]
+      summary: 查询公共知识问答缓存
+      operationId: aiAnswerCacheLookup
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUserOptional'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AnswerCacheLookupRequest'}
+      responses:
+        '200':
+          description: 命中、未命中或按敏感规则绕过
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AnswerCacheLookupResult'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/internal/ai/answer-cache/store:
+    post:
+      tags: [Internal]
+      summary: 保存有知识依据的公共答案
+      operationId: aiAnswerCacheStore
+      security: [{agentAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/ActingUserOptional'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AnswerCacheStoreRequest'}
+      responses:
+        '200':
+          description: 保存或按安全规则拒绝
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AnswerCacheStoreResult'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+
+  # ---------------- §11.5 申请进度与学业节点（15B） ----------------
+  /api/v1/students/{student_id}/progress:
+    get:
+      tags: [Student]
+      summary: 学生申请进度（员工；学生只能看自己）
+      operationId: listStudentProgress
+      parameters:
+        - {name: student_id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: 申请进度列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ApplicationProgress'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    post:
+      tags: [Student]
+      summary: 新建申请进度（班主任自己学生 / 管理员 / 普通员工建单并成为负责顾问）
+      operationId: createStudentProgress
+      parameters:
+        - {name: student_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProgressCreateRequest'}
+      responses:
+        '201':
+          description: 新建的申请进度
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApplicationProgress'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/progress/{progress_id}:
+    patch:
+      tags: [Student]
+      summary: 修改申请进度（推进阶段、下一步、截止日、说明）
+      operationId: updateStudentProgress
+      parameters:
+        - {name: progress_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProgressUpdateRequest'}
+      responses:
+        '200':
+          description: 更新后的申请进度
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApplicationProgress'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/students/me/progress/{progress_id}/acknowledge:
+    post:
+      tags: [Student]
+      summary: 学生确认已知悉当前阶段与下一步
+      operationId: acknowledgeMyProgress
+      parameters:
+        - {name: progress_id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: 确认后的申请进度
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApplicationProgress'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/students/{student_id}/deadlines:
+    get:
+      tags: [Student]
+      summary: 学生的学业节点（个人 + 通用，返回按学生计算的有效状态）
+      operationId: listStudentDeadlines
+      parameters:
+        - {name: student_id, in: path, required: true, schema: {type: integer, format: int64}}
+        - {name: status, in: query, schema: {type: string, enum: [pending, reminded, done, missed]}}
+      responses:
+        '200':
+          description: 节点列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Deadline'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    post:
+      tags: [Student]
+      summary: 新建个人学业节点（班主任自己学生 / 管理员）
+      operationId: createStudentDeadline
+      parameters:
+        - {name: student_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DeadlineCreateRequest'}
+      responses:
+        '201':
+          description: 新建的节点
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Deadline'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/deadlines/general:
+    post:
+      tags: [Student]
+      summary: 新建对所有学生生效的通用 DDL（仅管理员）
+      operationId: createGeneralDeadline
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DeadlineCreateRequest'}
+      responses:
+        '201':
+          description: 新建的通用 DDL
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Deadline'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/deadlines/overview:
+    get:
+      tags: [Student]
+      summary: 跨学生学业节点总览（员工，按当前角色可见范围）
+      description: |
+        员工端跨学生节点总览，学生角色不可用（403）。学生节点按截止日升序分页；
+        通用 DDL 不分页，完成统计的分母为当前用户可见且 status=active 的学生。
+        time_range 语义：overdue=已过截止且未完成；week/month=未来 7/30 天内到期；all=不按时间过滤。
+      operationId: getDeadlineOverview
+      parameters:
+        - {name: time_range, in: query, schema: {type: string, enum: [overdue, week, month, all], default: week}}
+        - {name: deadline_type, in: query, schema: {type: string, enum: [paper, exam, application, visa, other]}}
+        - {name: incomplete_only, in: query, schema: {type: boolean, default: true}, description: 只显示未完成项；通用 DDL 去掉已完成人数等于总人数的项}
+        - {name: page, in: query, schema: {type: integer, minimum: 1, default: 1}}
+        - {name: page_size, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+      responses:
+        '200':
+          description: 学生节点分页与通用 DDL 完成统计
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeadlineOverview'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/deadlines/{deadline_id}:
+    patch:
+      tags: [Student]
+      summary: 修改学业节点（通用 DDL 仅管理员；个人节点班主任自己学生 / 管理员）
+      operationId: updateStudentDeadline
+      parameters:
+        - {name: deadline_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DeadlineUpdateRequest'}
+      responses:
+        '200':
+          description: 更新后的节点
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Deadline'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/students/{student_id}/deadlines/{deadline_id}/complete:
+    post:
+      tags: [Student]
+      summary: 在某个学生名下标记节点完成/取消完成（班主任自己学生 / 管理员）
+      operationId: completeStudentDeadline
+      parameters:
+        - {name: student_id, in: path, required: true, schema: {type: integer, format: int64}}
+        - {name: deadline_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DeadlineCompleteRequest'}
+      responses:
+        '200':
+          description: 该学生名下的节点状态
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Deadline'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  # ---------------- §8.6 Student Materials ----------------
+  /api/v1/students/me/materials:
+    get:
+      tags: [Material]
+      summary: 我的申请材料（学生）
+      operationId: listMyMaterials
+      responses:
+        '200':
+          description: 材料清单（不含已作废）
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StudentMaterialList'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/students/{student_id}/materials:
+    get:
+      tags: [Material]
+      summary: 学生材料清单（员工：管理员/同部门主管/班主任/负责顾问）
+      operationId: listStudentMaterials
+      parameters:
+        - {name: student_id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: 材料清单
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StudentMaterialList'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    post:
+      tags: [Material]
+      summary: 新增材料清单项（员工）
+      operationId: createStudentMaterial
+      parameters:
+        - {name: student_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StudentMaterialCreateRequest'}
+      responses:
+        '201':
+          description: 已新增
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StudentMaterial'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/materials/overview:
+    get:
+      tags: [Material]
+      summary: 跨学生材料待办总览（员工）
+      description: |
+        读取范围与员工花名册一致；不返回已作废材料。summary 统计当前读取范围内各状态数量。
+        status=todo 表示待上传、待审核、需补交三类。
+      operationId: getMaterialOverview
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [todo, pending, uploaded, returned, received, all], default: todo}}
+        - {name: page, in: query, schema: {type: integer, minimum: 1, default: 1}}
+        - {name: page_size, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+      responses:
+        '200':
+          description: 材料待办分页与状态统计
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MaterialOverview'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/materials/{material_id}:
+    patch:
+      tags: [Material]
+      summary: 修改材料名称/说明/是否必需（员工，留痕）
+      operationId: updateMaterial
+      parameters:
+        - {name: material_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StudentMaterialUpdateRequest'}
+      responses:
+        '200':
+          description: 更新后的材料
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StudentMaterial'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    delete:
+      tags: [Material]
+      summary: 删除尚未上传的材料项（员工；上传后不可删除，改用作废）
+      operationId: deleteMaterial
+      parameters:
+        - {name: material_id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '204':
+          description: 已删除
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/materials/{material_id}/void:
+    post:
+      tags: [Material]
+      summary: 作废材料项（员工；记录与文件保留，学生端不再显示为待办）
+      operationId: voidMaterial
+      parameters:
+        - {name: material_id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: 已作废
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StudentMaterial'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/materials/{material_id}/review:
+    post:
+      tags: [Material]
+      summary: 审核材料：已收 / 需补交（员工）
+      operationId: reviewMaterial
+      parameters:
+        - {name: material_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StudentMaterialReviewRequest'}
+      responses:
+        '200':
+          description: 审核后的材料
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StudentMaterial'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/materials/{material_id}/upload:
+    post:
+      tags: [Material]
+      summary: 上传材料文件（学生本人；仅待上传/需补交）
+      operationId: uploadMaterialFile
+      parameters:
+        - {name: material_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, format: binary}
+      responses:
+        '200':
+          description: 上传后的材料
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StudentMaterial'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '413':
+          description: 文件超过 10 MB
+        '415':
+          description: 不支持的文件类型
+  /api/v1/materials/{material_id}/file:
+    get:
+      tags: [Material]
+      summary: 下载材料文件（管理员/班主任/负责顾问/学生本人）
+      operationId: downloadMaterialFile
+      parameters:
+        - {name: material_id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: 文件内容
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  # ---------------- §8.6 Material Templates ----------------
+  /api/v1/material-templates:
+    get:
+      tags: [MaterialTemplate]
+      summary: 材料模板列表（全部员工可见，学生 403）
+      operationId: listMaterialTemplates
+      responses:
+        '200':
+          description: 模板列表，含条目
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MaterialTemplateList'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      tags: [MaterialTemplate]
+      summary: 手工新建模板（任何员工；条目按数组顺序保存）
+      operationId: createMaterialTemplate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MaterialTemplateCreateRequest'}
+      responses:
+        '201':
+          description: 新建的模板
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MaterialTemplate'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/material-templates/extract:
+    post:
+      tags: [MaterialTemplate]
+      summary: 上传文档，AI 抽取材料条目预览（不落库）
+      operationId: extractMaterialTemplate
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, format: binary}
+      responses:
+        '200':
+          description: 抽取出的条目预览，供前端编辑后再保存
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MaterialTemplateExtractResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '413':
+          description: 文件超过 10 MB
+        '415':
+          description: 不支持的文件类型
+        '503':
+          description: Dify 不可用或输出不合格（EXTRACTION_UNAVAILABLE），前端应提示改用手工建模板
+  /api/v1/material-templates/{template_id}:
+    get:
+      tags: [MaterialTemplate]
+      summary: 模板详情（含条目）
+      operationId: getMaterialTemplate
+      parameters:
+        - {name: template_id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: 模板详情
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MaterialTemplate'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      tags: [MaterialTemplate]
+      summary: 修改模板（创建者或管理员）；传 items 即整体替换条目，不传则保持原条目
+      operationId: updateMaterialTemplate
+      parameters:
+        - {name: template_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MaterialTemplateUpdateRequest'}
+      responses:
+        '200':
+          description: 修改后的模板
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MaterialTemplate'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    delete:
+      tags: [MaterialTemplate]
+      summary: 停用模板（创建者或管理员；软删 status=disabled）
+      operationId: deleteMaterialTemplate
+      parameters:
+        - {name: template_id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '204': {description: 已停用}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/material-templates/{template_id}/apply:
+    post:
+      tags: [MaterialTemplate]
+      summary: 套用模板到学生材料清单（沿用材料权限；批量逐学生返回摘要）
+      operationId: applyMaterialTemplate
+      parameters:
+        - {name: template_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MaterialTemplateApplyRequest'}
+      responses:
+        '200':
+          description: 逐学生结果摘要；单个学生无权时直接 403
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MaterialTemplateApplyResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  # ---------------- §8.7 Deadline Templates ----------------
+  /api/v1/deadline-templates:
+    get:
+      tags: [DeadlineTemplate]
+      summary: 节点模板列表（全部员工可见，学生 403）
+      operationId: listDeadlineTemplates
+      responses:
+        '200':
+          description: 模板列表，含条目
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeadlineTemplateList'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      tags: [DeadlineTemplate]
+      summary: 手工新建节点模板（任何员工；条目按数组顺序保存）
+      operationId: createDeadlineTemplate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DeadlineTemplateCreateRequest'}
+      responses:
+        '201':
+          description: 新建的模板
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeadlineTemplate'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/deadline-templates/extract:
+    post:
+      tags: [DeadlineTemplate]
+      summary: 上传文档，AI 抽取节点条目预览（不落库）
+      operationId: extractDeadlineTemplate
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, format: binary}
+      responses:
+        '200':
+          description: 抽取出的节点条目预览，供前端编辑后再保存
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeadlineTemplateExtractResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '413':
+          description: 文件超过 10 MB
+        '415':
+          description: 不支持的文件类型
+        '503':
+          description: Dify 不可用或输出不合格（EXTRACTION_UNAVAILABLE），前端应提示改用手工建模板
+  /api/v1/deadline-templates/{template_id}:
+    get:
+      tags: [DeadlineTemplate]
+      summary: 模板详情（含条目）
+      operationId: getDeadlineTemplate
+      parameters:
+        - {name: template_id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200':
+          description: 模板详情
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeadlineTemplate'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      tags: [DeadlineTemplate]
+      summary: 修改模板（创建者或管理员）；传 items 即整体替换条目
+      operationId: updateDeadlineTemplate
+      parameters:
+        - {name: template_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DeadlineTemplateUpdateRequest'}
+      responses:
+        '200':
+          description: 修改后的模板
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeadlineTemplate'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    delete:
+      tags: [DeadlineTemplate]
+      summary: 停用模板（创建者或管理员；软删 status=disabled）
+      operationId: deleteDeadlineTemplate
+      parameters:
+        - {name: template_id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '204': {description: 已停用}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/deadline-templates/{template_id}/apply:
+    post:
+      tags: [DeadlineTemplate]
+      summary: 按基准日期套用模板到学生个人节点（批量逐学生返回摘要）
+      operationId: applyDeadlineTemplate
+      parameters:
+        - {name: template_id, in: path, required: true, schema: {type: integer, format: int64}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DeadlineTemplateApplyRequest'}
+      responses:
+        '200':
+          description: 逐学生结果摘要；单个学生无权时直接 403
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeadlineTemplateApplyResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+# ---------------- §12 Schemas ----------------
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    agentAuth:
+      type: apiKey
+      in: header
+      name: X-Service-Token
+      description: Dify 工具调用凭证，仅 /internal/** 有效；配合 X-Acting-User-Id。
+  parameters:
+    Page: {name: page, in: query, schema: {type: integer, minimum: 1, default: 1}}
+    PageSize: {name: page_size, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 20}}
+    UserId: {name: user_id, in: path, required: true, schema: {type: integer, format: int64}}
+    EventId: {name: event_id, in: path, required: true, schema: {type: integer, format: int64}}
+    RegistrationId: {name: registration_id, in: path, required: true, schema: {type: integer, format: int64}}
+    LeadId: {name: lead_id, in: path, required: true, schema: {type: integer, format: int64}}
+    ActingUser:
+      name: X-Acting-User-Id
+      in: header
+      required: true
+      schema: {type: integer, format: int64}
+      description: 服务令牌调用时的操作人（学生/员工/管理员 ID）
+    ActingUserOptional:
+      name: X-Acting-User-Id
+      in: header
+      required: false
+      schema: {type: integer, format: int64}
+      description: 后台门户聊天时传登录用户；访客不传
+  responses:
+    BadRequest:
+      description: 参数错误
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Unauthorized:
+      description: 未认证或 token 失效
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Forbidden:
+      description: 无权限
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    NotFound:
+      description: 资源不存在
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    Conflict:
+      description: 冲突（重复 / 状态不允许）
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: string, example: LEAD_NOT_FOUND}
+        message: {type: string}
+        details: {type: object, additionalProperties: true}
+    PageBase:
+      type: object
+      required: [page, page_size, total]
+      properties:
+        page: {type: integer}
+        page_size: {type: integer}
+        total: {type: integer}
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: {type: string}
+        password: {type: string, format: password}
+    TokenResponse:
+      type: object
+      required: [access_token, token_type, expires_in, user]
+      properties:
+        access_token: {type: string}
+        token_type: {type: string, example: Bearer}
+        expires_in: {type: integer, example: 28800}
+        user: {$ref: '#/components/schemas/CurrentUser'}
+    CurrentUser:
+      type: object
+      required: [id, username, real_name, user_type, role_code]
+      properties:
+        id: {type: integer, format: int64}
+        username: {type: string}
+        real_name: {type: string}
+        user_type: {type: string, enum: [student, employee, admin]}
+        role_code: {type: string, enum: [admin, employee, manager, team_leader, student]}
+        department: {type: string}
+        contact_info: {type: string, description: 当前账号的中国大陆手机号}
+        student_id: {type: integer, format: int64, description: 学生用户才有}
+        must_change_password: {type: boolean, description: 首次登录须先修改密码}
+    ContactUpdateRequest:
+      type: object
+      required: [contact_info]
+      properties:
+        contact_info:
+          type: string
+          maxLength: 32
+          description: 中国大陆手机号，可包含空格、短横线或 +86 前缀
+    ChangePasswordRequest:
+      type: object
+      required: [old_password, new_password]
+      properties:
+        old_password: {type: string, format: password}
+        new_password: {type: string, minLength: 8}
+    User:
+      type: object
+      required: [id, username, real_name, user_type, status]
+      properties:
+        id: {type: integer, format: int64}
+        username: {type: string}
+        real_name: {type: string}
+        user_type: {type: string, enum: [student, employee, admin]}
+        role_code: {type: string}
+        department: {type: string}
+        contact_info: {type: string}
+        status: {type: string, enum: [normal, disabled]}
+        create_time: {type: string, format: date-time}
+    UserPage:
+      allOf:
+        - $ref: '#/components/schemas/PageBase'
+        - type: object
+          properties:
+            items: {type: array, items: {$ref: '#/components/schemas/User'}}
+    UserCreateRequest:
+      type: object
+      required: [username, password, real_name, user_type, role_code]
+      properties:
+        username: {type: string, pattern: '^[a-zA-Z0-9_.-]{3,32}$'}
+        password: {type: string, minLength: 8}
+        real_name: {type: string}
+        user_type: {type: string, enum: [student, employee, admin]}
+        role_code: {type: string, enum: [admin, employee, manager, team_leader, student]}
+        department: {type: string}
+        contact_info: {type: string}
+        student: {$ref: '#/components/schemas/StudentCreateRequest'}
+    StudentCreateRequest:
+      type: object
+      description: 创建学生账号时一并写入学籍
+      properties:
+        student_no: {type: string, maxLength: 32}
+        school: {type: string, maxLength: 128}
+        major: {type: string, maxLength: 128}
+        grade: {type: string, maxLength: 32}
+        abroad_country: {type: string, maxLength: 64}
+        class_teacher_id: {type: integer, format: int64}
+        enroll_date: {type: string, format: date}
+        status: {type: string, enum: [active, graduated, suspended, withdrawn], default: active}
+    UserUpdateRequest:
+      type: object
+      properties:
+        real_name: {type: string}
+        role_code: {type: string}
+        department: {type: string}
+        contact_info: {type: string}
+        status: {type: string, enum: [normal, disabled]}
+    Organization:
+      type: object
+      required: [id, org_name, org_level]
+      properties:
+        id: {type: integer, format: int64}
+        org_name: {type: string}
+        parent_id: {type: integer, format: int64, nullable: true}
+        org_level: {type: integer}
+        manager_id: {type: integer, format: int64, nullable: true}
+        sort_order: {type: integer}
+        status: {type: integer, enum: [0, 1]}
+    OrganizationCreateRequest:
+      type: object
+      required: [org_name, org_level]
+      properties:
+        org_name: {type: string}
+        parent_id: {type: integer, format: int64}
+        org_level: {type: integer, enum: [1, 2, 3]}
+        manager_id: {type: integer, format: int64}
+        sort_order: {type: integer}
+    OrganizationUpdateRequest:
+      type: object
+      properties:
+        org_name: {type: string}
+        manager_id: {type: integer, format: int64}
+        sort_order: {type: integer}
+        status: {type: integer, enum: [0, 1]}
+    OrganizationTreeNode:
+      allOf:
+        - $ref: '#/components/schemas/Organization'
+        - type: object
+          properties:
+            employees:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: {type: integer, format: int64}
+                  real_name: {type: string}
+                  contact_info: {type: string}
+            children:
+              type: array
+              items: {$ref: '#/components/schemas/OrganizationTreeNode'}
+    Course:
+      type: object
+      required: [id, project_name, status]
+      properties:
+        id: {type: integer, format: int64}
+        project_name: {type: string}
+        category: {type: string}
+        description: {type: string}
+        target_audience: {type: string}
+        price: {type: number, format: double}
+        duration: {type: string}
+        tags: {type: array, items: {type: string}}
+        status: {type: integer, enum: [0, 1]}
+    CourseWriteRequest:
+      type: object
+      required: [project_name]
+      properties:
+        project_name: {type: string}
+        category: {type: string}
+        description: {type: string}
+        target_audience: {type: string}
+        price: {type: number, format: double}
+        duration: {type: string}
+        tags: {type: array, items: {type: string}}
+        status: {type: integer, enum: [0, 1]}
+    CourseUpdateRequest:
+      type: object
+      properties:
+        project_name: {type: string}
+        category: {type: string}
+        description: {type: string}
+        target_audience: {type: string}
+        price: {type: number, format: double}
+        duration: {type: string}
+        tags: {type: array, items: {type: string}}
+        status: {type: integer, enum: [0, 1]}
+    CoursePage:
+      allOf:
+        - $ref: '#/components/schemas/PageBase'
+        - type: object
+          properties:
+            items: {type: array, items: {$ref: '#/components/schemas/Course'}}
+    CourseRecommendRequest:
+      type: object
+      required: [background]
+      properties:
+        background:
+          type: object
+          additionalProperties: true
+          description: 学历/年龄/意向国家/预算等
+        limit: {type: integer, default: 3, maximum: 10}
+    CourseRecommendation:
+      type: object
+      required: [course, score, reason]
+      properties:
+        course: {$ref: '#/components/schemas/Course'}
+        score: {type: number, format: double}
+        reason: {type: string}
+    Event:
+      type: object
+      required: [id, event_name, event_type, start_time, status]
+      properties:
+        id: {type: integer, format: int64}
+        event_name: {type: string}
+        event_type: {type: string, enum: [online, offline, hybrid]}
+        description: {type: string}
+        start_time: {type: string, format: date-time}
+        end_time: {type: string, format: date-time, nullable: true}
+        location: {type: string}
+        max_participants: {type: integer, nullable: true}
+        current_participants: {type: integer}
+        status: {type: string, enum: [upcoming, ongoing, ended, cancelled]}
+    EventWriteRequest:
+      type: object
+      required: [event_name, event_type, start_time]
+      properties:
+        event_name: {type: string}
+        event_type: {type: string, enum: [online, offline, hybrid]}
+        description: {type: string}
+        start_time: {type: string, format: date-time}
+        end_time: {type: string, format: date-time}
+        location: {type: string}
+        max_participants: {type: integer}
+        status: {type: string, enum: [upcoming, ongoing, ended, cancelled]}
+    EventUpdateRequest:
+      type: object
+      properties:
+        event_name: {type: string}
+        event_type: {type: string, enum: [online, offline, hybrid]}
+        description: {type: string}
+        start_time: {type: string, format: date-time}
+        end_time: {type: string, format: date-time}
+        location: {type: string}
+        max_participants: {type: integer}
+        status: {type: string, enum: [upcoming, ongoing, ended, cancelled]}
+    EventPage:
+      allOf:
+        - $ref: '#/components/schemas/PageBase'
+        - type: object
+          properties:
+            items: {type: array, items: {$ref: '#/components/schemas/Event'}}
+    Registration:
+      type: object
+      required: [id, event_id, status]
+      properties:
+        id: {type: integer, format: int64}
+        event_id: {type: integer, format: int64}
+        user_id: {type: integer, format: int64, nullable: true}
+        customer_name: {type: string}
+        contact_info: {type: string}
+        status: {type: string, enum: [registered, attended, cancelled, no_show]}
+        remark: {type: string}
+        create_time: {type: string, format: date-time}
+    RegistrationCreateRequest:
+      type: object
+      properties:
+        customer_name: {type: string, description: 未登录报名必填；学生登录时忽略，取账号姓名}
+        contact_info: {type: string, description: 未登录报名必填；学生登录时忽略，取账号联系方式}
+        user_id: {type: integer, format: int64}
+        remark: {type: string}
+    RegistrationUpdateRequest:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string, enum: [registered, attended, cancelled, no_show]}
+        remark: {type: string}
+    RegistrationPage:
+      allOf:
+        - $ref: '#/components/schemas/PageBase'
+        - type: object
+          properties:
+            items: {type: array, items: {$ref: '#/components/schemas/Registration'}}
+    EventCheckinState:
+      type: object
+      required: [enabled, attended_count]
+      properties:
+        enabled: {type: boolean}
+        code: {type: string, nullable: true, description: 签到码，尚未生成时为 null}
+        updated_time: {type: string, format: date-time, nullable: true}
+        attended_count: {type: integer, description: 已签到人数}
+    EventCheckinUpdateRequest:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: {type: boolean}
+        rotate: {type: boolean, default: false, description: true 时重新生成签到码，旧二维码立即失效}
+    EventCheckinInfo:
+      type: object
+      required: [event_name, start_time, open]
+      properties:
+        event_name: {type: string}
+        start_time: {type: string, format: date-time}
+        end_time: {type: string, format: date-time, nullable: true}
+        location: {type: string, nullable: true}
+        open: {type: boolean}
+        reason: {type: string, nullable: true, description: 不可签到的原因}
+    EventCheckinRequest:
+      type: object
+      required: [code, contact]
+      properties:
+        code: {type: string}
+        contact: {type: string, description: 报名时填写的手机号或微信}
+        customer_name: {type: string, description: 未找到报名记录时用于现场登记}
+    EventCheckinResult:
+      type: object
+      required: [registration_id, status, already_checked_in]
+      properties:
+        registration_id: {type: integer, format: int64}
+        status: {type: string, enum: [attended]}
+        already_checked_in: {type: boolean}
+    Lead:
+      type: object
+      required: [id, customer_name, status]
+      properties:
+        id: {type: integer, format: int64}
+        customer_name: {type: string}
+        contact_info: {type: string}
+        gender: {type: string, enum: [M, F, U]}
+        age: {type: integer}
+        education_level: {type: string}
+        intended_country: {type: string}
+        intended_major: {type: string}
+        background_info: {type: string}
+        customer_profile_id: {type: integer, format: int64, nullable: true}
+        source_channel: {type: string}
+        status: {type: string, enum: [new, contacting, qualified, signed, lost]}
+        owner_employee_id: {type: integer, format: int64}
+        student_id: {type: integer, format: int64, nullable: true, description: 已开通学生档案时返回}
+        last_contact_time: {type: string, format: date-time, nullable: true}
+        lost_reason: {type: string}
+        remark: {type: string}
+        create_time: {type: string, format: date-time}
+    LeadList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Lead'}}
+        total: {type: integer}
+    LeadDetail:
+      allOf:
+        - $ref: '#/components/schemas/Lead'
+        - type: object
+          properties:
+            follow_ups:
+              type: array
+              items: {$ref: '#/components/schemas/FollowUp'}
+            profile_summary:
+              type: object
+              nullable: true
+              properties:
+                match_result: {type: string}
+                matched_product: {type: string}
+                match_score: {type: number}
+                match_reason: {type: string}
+            chat_session_id: {type: string, nullable: true}
+    LeadPage:
+      allOf:
+        - $ref: '#/components/schemas/PageBase'
+        - type: object
+          properties:
+            items: {type: array, items: {$ref: '#/components/schemas/Lead'}}
+    LeadCreateRequest:
+      type: object
+      required: [customer_name]
+      properties:
+        customer_name: {type: string}
+        contact_info: {type: string}
+        gender: {type: string, enum: [M, F, U]}
+        age: {type: integer}
+        education_level: {type: string}
+        intended_country: {type: string}
+        intended_major: {type: string}
+        background_info: {type: string}
+        customer_profile_id: {type: integer, format: int64}
+        source_channel: {type: string}
+        owner_employee_id: {type: integer, format: int64, description: 不传则按规则分配}
+        remark: {type: string}
+        chat_session_id: {type: string}
+    LeadUpdateRequest:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [new, contacting, qualified, signed, lost]
+          description: 状态由业务动作推进，只有 lost 可以手动标记；qualified→contacting 用 startLeadCommunication，其他取值返回 409 STATUS_MANAGED_BY_WORKFLOW
+        owner_employee_id: {type: integer, format: int64}
+        lost_reason: {type: string}
+        remark: {type: string}
+        last_contact_time: {type: string, format: date-time}
+    ConvertLeadToStudentRequest:
+      type: object
+      required: [username]
+      properties:
+        username: {type: string, pattern: '^[a-zA-Z0-9_.-]{3,32}$', description: 学生登录账号}
+        password: {type: string, minLength: 8, description: 不传则自动生成 12 位临时密码}
+        student_no: {type: string, description: 不传按 S+年份+用户ID 生成}
+        school: {type: string}
+        major: {type: string}
+        grade: {type: string}
+        abroad_country: {type: string}
+        enroll_date: {type: string, format: date}
+        class_teacher_id: {type: integer, format: int64, description: 不传默认线索负责人}
+    StudentAccount:
+      type: object
+      required: [student_id, user_id, username, temporary_password]
+      properties:
+        student_id: {type: integer, format: int64}
+        user_id: {type: integer, format: int64}
+        username: {type: string}
+        temporary_password: {type: string, description: 仅创建时返回一次}
+        student_no: {type: string}
+    ContractSubmitRequest:
+      type: object
+      required: [file_id]
+      properties:
+        file_id: {type: string, description: 合同文件（先调用 uploadFile）}
+        attachment_ids:
+          type: array
+          maxItems: 10
+          items: {type: string}
+          description: 其他材料文件 ID
+        note: {type: string, maxLength: 500}
+    ContractReviewRequest:
+      type: object
+      required: [decision]
+      properties:
+        decision: {type: string, enum: [approve, reject]}
+        comment: {type: string, maxLength: 500, description: 退回时必填}
+    LeadContract:
+      type: object
+      required: [id, lead_id, file_id, submitter_id, submit_time, ai_state, status]
+      properties:
+        id: {type: integer, format: int64}
+        lead_id: {type: integer, format: int64}
+        file_id: {type: string}
+        file_name: {type: string}
+        attachment_ids: {type: array, items: {type: string}}
+        note: {type: string}
+        submitter_id: {type: integer, format: int64}
+        submit_time: {type: string, format: date-time}
+        ai_state:
+          type: string
+          enum: [passed, failed, uncertain, unavailable]
+          description: passed 通过；failed 明确不合格；uncertain 输出无法确认；unavailable 服务不可用
+        ai_issues: {type: array, items: {type: string}}
+        ai_key_facts: {type: object, additionalProperties: true}
+        status: {type: string, enum: [pending, auto_approved, approved, rejected]}
+        reviewer_id: {type: integer, format: int64}
+        review_time: {type: string, format: date-time}
+        review_comment: {type: string}
+    ContractList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/LeadContract'}}
+    PendingContract:
+      allOf:
+        - $ref: '#/components/schemas/LeadContract'
+        - type: object
+          required: [customer_name]
+          properties:
+            customer_name: {type: string}
+    PendingContractList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/PendingContract'}}
+    StudentDraft:
+      type: object
+      properties:
+        school: {type: string}
+        major: {type: string}
+        grade: {type: string}
+        enroll_date: {type: string, format: date}
+        abroad_country: {type: string}
+        class_teacher_id: {type: integer, format: int64}
+        username: {type: string}
+        basis:
+          type: object
+          additionalProperties: {type: string}
+          description: 各建议字段的依据，AI 给不出的字段不出现
+    FollowUp:
+      type: object
+      required: [id, lead_id, employee_id, content]
+      properties:
+        id: {type: integer, format: int64}
+        lead_id: {type: integer, format: int64}
+        employee_id: {type: integer, format: int64}
+        follow_type: {type: string, enum: [phone, wechat, meeting, email, other]}
+        content: {type: string}
+        next_plan: {type: string}
+        create_time: {type: string, format: date-time}
+    FollowUpCreateRequest:
+      type: object
+      required: [content]
+      description: 只记录接触，不改变线索状态。
+      properties:
+        follow_type: {type: string, enum: [phone, wechat, meeting, email, other]}
+        content: {type: string}
+        next_plan: {type: string}
+    FileRef:
+      type: object
+      required: [file_id, file_name, content_type, size, url]
+      properties:
+        file_id: {type: string}
+        file_name: {type: string}
+        content_type: {type: string}
+        size: {type: integer}
+        url: {type: string}
+    ProfileEvaluateRequest:
+      type: object
+      required: [source_type]
+      properties:
+        source_type: {type: string, enum: [text, file]}
+        content: {type: string, description: source_type=text 时必填}
+        file_id: {type: string, description: source_type=file 时必填}
+        product_line: {type: string, description: 不传则全产品线匹配}
+        lead_id: {type: integer, format: int64, description: 从线索发起研判时回写该线索}
+    Profile:
+      type: object
+      required: [id, match_result]
+      properties:
+        id: {type: integer, format: int64}
+        customer_name: {type: string}
+        contact_info: {type: string}
+        source_id: {type: integer, format: int64}
+        background_info: {type: object, additionalProperties: true}
+        match_result: {type: string, enum: [matched, partial, not_matched]}
+        matched_product: {type: string}
+        match_score: {type: number, format: double}
+        match_reason: {type: string}
+        recommended_programs: {type: array, items: {type: string}}
+        matched_rules: {type: array, items: {type: string}, description: 命中的规则名}
+        rule_score: {type: number, format: double}
+        llm_score: {type: number, format: double}
+        llm_confidence: {type: number, format: double}
+        decision_source: {type: string, enum: [hybrid, rule_fallback]}
+        requires_human_review: {type: boolean}
+        evidence: {type: array, items: {type: string}}
+        risks: {type: array, items: {type: string}}
+        candidates:
+          type: array
+          items: {$ref: '#/components/schemas/ProfileCandidate'}
+        create_time: {type: string, format: date-time}
+    ProfileCandidate:
+      type: object
+      required: [product_line, rule_score, final_score, eligible, vetoed, gates_passed, requires_human_review]
+      properties:
+        product_line: {type: string}
+        rule_name: {type: string}
+        rule_score: {type: number, format: double}
+        llm_score: {type: number, format: double}
+        final_score: {type: number, format: double}
+        eligible: {type: boolean}
+        vetoed: {type: boolean}
+        gates_passed: {type: boolean}
+        requires_human_review: {type: boolean}
+    ProfilePage:
+      allOf:
+        - $ref: '#/components/schemas/PageBase'
+        - type: object
+          properties:
+            items: {type: array, items: {$ref: '#/components/schemas/Profile'}}
+    DailyReport:
+      type: object
+      required: [id, employee_id, report_date, content, status, version_count, can_revise, can_reopen]
+      properties:
+        id: {type: integer, format: int64}
+        employee_id: {type: integer, format: int64}
+        report_date: {type: string, format: date}
+        raw_content: {type: string}
+        content: {type: string}
+        key_progress: {type: array, items: {type: string}}
+        risks: {type: array, items: {type: string}}
+        next_plan: {type: string}
+        status: {type: string, enum: [draft, submitted]}
+        create_time: {type: string, format: date-time}
+        first_submitted_time: {type: string, format: date-time}
+        revision_deadline: {type: string, format: date-time}
+        last_modified_time: {type: string, format: date-time}
+        version_count: {type: integer}
+        can_revise: {type: boolean}
+        can_reopen: {type: boolean}
+    DailyReportCreateRequest:
+      type: object
+      required: [report_date, raw_content]
+      properties:
+        report_date: {type: string, format: date}
+        raw_content: {type: string}
+    DailyReportUpdateRequest:
+      type: object
+      properties:
+        content: {type: string}
+        key_progress: {type: array, items: {type: string}}
+        risks: {type: array, items: {type: string}}
+        next_plan: {type: string}
+        status: {type: string, enum: [draft, submitted]}
+    DailyReportPage:
+      allOf:
+        - $ref: '#/components/schemas/PageBase'
+        - type: object
+          properties:
+            items: {type: array, items: {$ref: '#/components/schemas/DailyReport'}}
+    DailyReportHistory:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/DailyReportHistoryItem'}
+    DailyReportHistoryItem:
+      type: object
+      required: [id, action, actor_employee_id, actor_name, create_time]
+      properties:
+        id: {type: integer, format: int64}
+        version_no: {type: integer}
+        action: {type: string, enum: [legacy, submitted, revised, reopened]}
+        raw_content: {type: string}
+        content: {type: string}
+        key_progress: {type: array, items: {type: string}}
+        risks: {type: array, items: {type: string}}
+        next_plan: {type: string}
+        actor_employee_id: {type: integer, format: int64}
+        actor_name: {type: string}
+        reopen_until: {type: string, format: date-time}
+        create_time: {type: string, format: date-time}
+    DailyReportSummary:
+      type: object
+      required: [period_start, period_end, employee_count, submitted_count]
+      properties:
+        period_start: {type: string, format: date}
+        period_end: {type: string, format: date}
+        employee_count: {type: integer}
+        submitted_count: {type: integer}
+        highlights: {type: array, items: {type: string}}
+        risks: {type: array, items: {type: string}}
+        pending_employees:
+          type: array
+          items:
+            type: object
+            properties:
+              employee_id: {type: integer, format: int64}
+              real_name: {type: string}
+    ReportType:
+      type: string
+      enum: [customer_ops, daily_summary, weekly_summary, psych_weekly, complaint_weekly]
+    ReportGenerateRequest:
+      type: object
+      required: [report_type]
+      properties:
+        report_type: {$ref: '#/components/schemas/ReportType'}
+        period_start: {type: string, format: date, description: 缺省按报告类型取最近一个周期}
+        period_end: {type: string, format: date}
+    SmartReport:
+      type: object
+      required: [id, report_type, report_title, status, create_time]
+      properties:
+        id: {type: integer, format: int64}
+        report_type: {$ref: '#/components/schemas/ReportType'}
+        report_title: {type: string}
+        period_start: {type: string, format: date}
+        period_end: {type: string, format: date}
+        status: {type: string, enum: [generating, completed, failed]}
+        generated_by: {type: integer, format: int64}
+        generator_name: {type: string}
+        content:
+          type: object
+          additionalProperties: true
+          description: '{"metrics": 各报告类型的确定性统计, "ai": {"summary","key_points","risks","actions"}}'
+        error_message: {type: string}
+        create_time: {type: string, format: date-time}
+    SmartReportPage:
+      allOf:
+        - $ref: '#/components/schemas/PageBase'
+        - type: object
+          properties:
+            items: {type: array, items: {$ref: '#/components/schemas/SmartReport'}}
+    StudentInfo:
+      type: object
+      required: [id, user_id, status]
+      properties:
+        id: {type: integer, format: int64}
+        user_id: {type: integer, format: int64}
+        student_no: {type: string}
+        school: {type: string}
+        major: {type: string}
+        grade: {type: string}
+        abroad_country: {type: string}
+        class_teacher_id: {type: integer, format: int64}
+        status: {type: string, enum: [active, graduated, suspended, withdrawn]}
+    StudentProfile:
+      allOf:
+        - $ref: '#/components/schemas/StudentInfo'
+        - type: object
+          properties:
+            real_name: {type: string}
+            username: {type: string}
+            contact_info: {type: string}
+            enroll_date: {type: string, format: date}
+            class_teacher_name: {type: string}
+    StudentRosterItem:
+      allOf:
+        - $ref: '#/components/schemas/StudentInfo'
+        - type: object
+          properties:
+            real_name: {type: string}
+            username: {type: string}
+            class_teacher_name: {type: string}
+            enroll_date: {type: string, format: date}
+    StudentRosterPage:
+      allOf:
+        - $ref: '#/components/schemas/PageBase'
+        - type: object
+          properties:
+            items: {type: array, items: {$ref: '#/components/schemas/StudentRosterItem'}}
+    StudentProfileUpdateRequest:
+      type: object
+      properties:
+        student_no: {type: string, maxLength: 32}
+        school: {type: string, maxLength: 128}
+        major: {type: string, maxLength: 128}
+        grade: {type: string, maxLength: 32}
+        abroad_country: {type: string, maxLength: 64}
+        enroll_date: {type: string, format: date}
+        status: {type: string, enum: [active, graduated, suspended, withdrawn]}
+    StudentTransferRequest:
+      type: object
+      required: [class_teacher_id]
+      properties:
+        class_teacher_id: {type: integer, format: int64}
+        reason: {type: string, maxLength: 255}
+    StudentTransferResult:
+      type: object
+      required: [student_id, class_teacher_id, previous_class_teacher_id, leave_count, ticket_count, alert_count]
+      properties:
+        student_id: {type: integer, format: int64}
+        class_teacher_id: {type: integer, format: int64}
+        previous_class_teacher_id: {type: integer, format: int64, nullable: true}
+        leave_count: {type: integer}
+        ticket_count: {type: integer}
+        alert_count: {type: integer}
+    Deadline:
+      type: object
+      required: [id, deadline_type, title, deadline, status]
+      properties:
+        id: {type: integer, format: int64}
+        student_id: {type: integer, format: int64, nullable: true, description: 为空表示通用 DDL}
+        deadline_type: {type: string, enum: [paper, exam, application, visa, other]}
+        title: {type: string}
+        description: {type: string}
+        deadline: {type: string, format: date-time}
+        status: {type: string, enum: [pending, reminded, done, missed], description: 按当前学生计算的有效状态}
+        source: {type: string, enum: [personal, general], description: personal=个人节点，general=通用 DDL}
+        done_time: {type: string, format: date-time, nullable: true}
+        reminder_enabled: {type: boolean}
+        reminder_days: {type: array, items: {type: integer}}
+    DeadlineOverviewStudent:
+      type: object
+      required: [student_id, student_name]
+      properties:
+        student_id: {type: integer, format: int64}
+        student_name: {type: string}
+    DeadlineOverviewItem:
+      type: object
+      required: [deadline_id, student_id, student_name, deadline_type, title, deadline, status]
+      properties:
+        deadline_id: {type: integer, format: int64}
+        student_id: {type: integer, format: int64}
+        student_name: {type: string}
+        deadline_type: {type: string, enum: [paper, exam, application, visa, other]}
+        title: {type: string}
+        deadline: {type: string, format: date-time}
+        status: {type: string, enum: [done, missed, reminded, pending]}
+        done_time: {type: string, format: date-time, nullable: true}
+    GeneralDeadlineOverview:
+      type: object
+      required: [deadline_id, deadline_type, title, deadline, completed_count, total_count, incomplete_students]
+      properties:
+        deadline_id: {type: integer, format: int64}
+        deadline_type: {type: string, enum: [paper, exam, application, visa, other]}
+        title: {type: string}
+        deadline: {type: string, format: date-time}
+        completed_count: {type: integer, description: 可见且 active 学生中已完成人数}
+        total_count: {type: integer, description: 可见且 active 学生总数}
+        incomplete_students: {type: array, items: {$ref: '#/components/schemas/DeadlineOverviewStudent'}}
+    DeadlineOverview:
+      type: object
+      required: [page, page_size, total, items, general]
+      properties:
+        page: {type: integer}
+        page_size: {type: integer}
+        total: {type: integer, description: 学生节点总数（分页）}
+        items: {type: array, items: {$ref: '#/components/schemas/DeadlineOverviewItem'}}
+        general: {type: array, items: {$ref: '#/components/schemas/GeneralDeadlineOverview'}}
+    ApplicationProgress:
+      type: object
+      required: [id, target_school, stage]
+      properties:
+        id: {type: integer, format: int64}
+        student_id: {type: integer, format: int64}
+        target_school: {type: string}
+        target_major: {type: string}
+        stage: {type: string, enum: [document_prep, submitted, under_review, offer_received, visa_processing, enrolled]}
+        progress_detail: {type: string}
+        deadline: {type: string, format: date}
+        next_action: {type: string}
+        handler_id: {type: integer, format: int64}
+        handler_name: {type: string}
+        acknowledged: {type: boolean, description: 学生是否已确认当前阶段与下一步}
+        ack_time: {type: string, format: date-time, nullable: true}
+    LeaveCreateRequest:
+      type: object
+      required: [leave_type, start_time, end_time, reason]
+      properties:
+        leave_type: {type: string, enum: [sick, personal, emergency]}
+        start_time: {type: string, format: date-time}
+        end_time: {type: string, format: date-time}
+        reason: {type: string, maxLength: 2000}
+        attachment_file_id: {type: string}
+    LeaveDecisionRequest:
+      type: object
+      required: [decision]
+      properties:
+        decision: {type: string, enum: [approved, rejected]}
+        comment: {type: string, maxLength: 512}
+    LeaveRequest:
+      type: object
+      required: [id, student_id, leave_type, status]
+      properties:
+        id: {type: integer, format: int64}
+        student_id: {type: integer, format: int64}
+        leave_type: {type: string, enum: [sick, personal, emergency]}
+        start_time: {type: string, format: date-time}
+        end_time: {type: string, format: date-time}
+        reason: {type: string}
+        attachment_url: {type: string}
+        status: {type: string, enum: [pending, approved, rejected, cancelled]}
+        approver_id: {type: integer, format: int64}
+        approval_comment: {type: string}
+        approval_time: {type: string, format: date-time}
+        create_time: {type: string, format: date-time}
+    LeaveRequestPage:
+      allOf:
+        - $ref: '#/components/schemas/PageBase'
+        - type: object
+          properties:
+            items: {type: array, items: {$ref: '#/components/schemas/LeaveRequest'}}
+    FeedbackCreateRequest:
+      type: object
+      required: [ticket_type, title, content]
+      properties:
+        ticket_type: {type: string, enum: [complaint, suggestion, consult]}
+        category: {type: string, description: 签证办理/院校申请/生活服务/其他}
+        title: {type: string}
+        content: {type: string, maxLength: 2000}
+        detail: {type: string}
+    FeedbackResolveRequest:
+      type: object
+      required: [solution]
+      properties:
+        solution: {type: string}
+        notify: {type: boolean, default: true}
+    SatisfactionRequest:
+      type: object
+      required: [satisfaction]
+      properties:
+        satisfaction: {type: integer, minimum: 1, maximum: 5}
+    FeedbackTicket:
+      type: object
+      required: [id, student_id, ticket_type, status, priority]
+      properties:
+        id: {type: integer, format: int64}
+        student_id: {type: integer, format: int64}
+        ticket_type: {type: string, enum: [complaint, suggestion, consult]}
+        category: {type: string}
+        title: {type: string}
+        content: {type: string}
+        detail: {type: string}
+        status: {type: string, enum: [pending, processing, resolved, closed]}
+        priority: {type: string, enum: [low, medium, high, urgent]}
+        assignee_id: {type: integer, format: int64}
+        solution: {type: string}
+        satisfaction: {type: integer}
+        create_time: {type: string, format: date-time}
+    FeedbackTicketPage:
+      allOf:
+        - $ref: '#/components/schemas/PageBase'
+        - type: object
+          properties:
+            items: {type: array, items: {$ref: '#/components/schemas/FeedbackTicket'}}
+    PsychAlert:
+      type: object
+      required: [id, student_id, risk_level, status]
+      properties:
+        id: {type: integer, format: int64}
+        student_id: {type: integer, format: int64}
+        trigger_reason: {type: string}
+        risk_level: {type: string, enum: [low, medium, high]}
+        status: {type: string, enum: [pending, following, resolved, dismissed]}
+        teacher_id: {type: integer, format: int64}
+        follow_record: {type: string}
+        create_time: {type: string, format: date-time}
+    PsychAlertUpdateRequest:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string, enum: [following, resolved, dismissed]}
+        follow_record: {type: string}
+        teacher_id: {type: integer, format: int64}
+    PsychAlertPage:
+      allOf:
+        - $ref: '#/components/schemas/PageBase'
+        - type: object
+          properties:
+            items: {type: array, items: {$ref: '#/components/schemas/PsychAlert'}}
+    PsychProfile:
+      type: object
+      required: [student_id, risk_level, records, alerts]
+      properties:
+        student_id: {type: integer, format: int64}
+        latest_emotion_tag: {type: string}
+        emotion_score: {type: integer}
+        last_interaction_time: {type: string, format: date-time}
+        risk_level: {type: string, enum: [low, medium, high]}
+        weekly_summary: {type: object, additionalProperties: true}
+        records: {type: array, items: {$ref: '#/components/schemas/PsychRecordBrief'}}
+        alerts: {type: array, items: {$ref: '#/components/schemas/PsychAlert'}}
+    PsychRecordBrief:
+      type: object
+      required: [record_date]
+      properties:
+        emotion_tag: {type: string}
+        emotion_score: {type: integer}
+        record_date: {type: string, format: date}
+        trigger_keywords: {type: array, items: {type: string}}
+    PsychRecordRequest:
+      type: object
+      required: [emotion_tag, emotion_score, content]
+      properties:
+        emotion_tag: {type: string}
+        emotion_score: {type: integer, minimum: 0, maximum: 100}
+        content: {type: string}
+        trigger_keywords: {type: array, items: {type: string}}
+        risk_level: {type: string, enum: [low, medium, high]}
+    PsychRecordResult:
+      type: object
+      required: [record_id, alert_created]
+      properties:
+        record_id: {type: integer, format: int64}
+        alert_created: {type: boolean}
+        alert_id: {type: integer, format: int64}
+        risk_level: {type: string, enum: [low, medium, high]}
+    Todo:
+      type: object
+      required: [id, assignee_id, todo_type, title, status]
+      properties:
+        id: {type: integer, format: int64}
+        assignee_id: {type: integer, format: int64}
+        todo_type: {type: string, enum: [leave_approval, complaint_follow, report_remind, custom]}
+        title: {type: string}
+        description: {type: string}
+        related_type: {type: string}
+        related_id: {type: integer, format: int64}
+        priority: {type: string, enum: [low, medium, high, urgent]}
+        status: {type: string, enum: [pending, in_progress, done, cancelled]}
+        due_time: {type: string, format: date-time}
+    TodoUpdateRequest:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string, enum: [pending, in_progress, done, cancelled]}
+    TodoPage:
+      allOf:
+        - $ref: '#/components/schemas/PageBase'
+        - type: object
+          properties:
+            items: {type: array, items: {$ref: '#/components/schemas/Todo'}}
+    Notification:
+      type: object
+      required: [id, notification_type, title, content, status]
+      properties:
+        id: {type: integer, format: int64}
+        notification_type: {type: string}
+        title: {type: string}
+        content: {type: string}
+        related_type: {type: string}
+        related_id: {type: integer, format: int64}
+        channel: {type: string, enum: [system, email, sms, wechat]}
+        status: {type: string, enum: [pending, sent, failed]}
+        read_time: {type: string, format: date-time, nullable: true}
+        create_time: {type: string, format: date-time}
+    NotificationPage:
+      allOf:
+        - $ref: '#/components/schemas/PageBase'
+        - type: object
+          properties:
+            items: {type: array, items: {$ref: '#/components/schemas/Notification'}}
+    QueryTemplate:
+      type: object
+      required: [query_key, name, description]
+      properties:
+        query_key: {type: string, example: employee_recent_followups}
+        name: {type: string}
+        description: {type: string}
+        params:
+          type: array
+          items:
+            type: object
+            properties:
+              name: {type: string}
+              type: {type: string, enum: [string, integer, date]}
+              required: {type: boolean}
+    QueryRunRequest:
+      type: object
+      properties:
+        query_key: {type: string, description: 与 question 二选一}
+        question: {type: string, description: 自然语言问题}
+        params: {type: object, additionalProperties: true}
+    QueryResult:
+      type: object
+      required: [columns, rows, row_count, nl2sql_used]
+      properties:
+        query_key: {type: string}
+        generated_sql: {type: string, description: NL2SQL 时回显给用户}
+        columns: {type: array, items: {type: string}}
+        rows: {type: array, items: {type: array, items: {}}}
+        row_count: {type: integer}
+        duration_ms: {type: integer}
+        nl2sql_used: {type: boolean}
+    ChatTokenResponse:
+      type: object
+      required: [chat_token, expires_in]
+      properties:
+        chat_token: {type: string, description: 30 分钟有效的聊天身份令牌，仅用于 Dify embed inputs}
+        expires_in: {type: integer, example: 1800}
+    ChatInitRequest:
+      type: object
+      required: [channel]
+      properties:
+        channel: {type: string, enum: [site, student, employee]}
+        user_token: {type: string, description: 后台门户一次性身份令牌}
+        visitor_name: {type: string}
+        visitor_key: {type: string, description: 官网访客的 Dify sys.user_id；匿名会话必填}
+        dify_conversation_id: {type: string, maxLength: 128, description: Dify sys.conversation_id；同一值复用同一聊天窗口}
+    ChatInitResponse:
+      type: object
+      required: [session_id]
+      properties:
+        session_id: {type: string}
+        user:
+          type: object
+          nullable: true
+          properties:
+            id: {type: integer, format: int64}
+            real_name: {type: string}
+            user_type: {type: string}
+        context:
+          type: object
+          additionalProperties: true
+          description: 供提示词使用的身份摘要（学生学号、班主任等）
+    ChatLogRequest:
+      type: object
+      required: [session_id, role, content]
+      properties:
+        session_id: {type: string}
+        role: {type: string, enum: [user, assistant, system]}
+        content: {type: string}
+        intent: {type: string}
+        tokens_used: {type: integer}
+        response_time_ms: {type: integer}
+    ChatUsage:
+      type: object
+      required: [date, sessions, messages, tokens_used]
+      properties:
+        date: {type: string, format: date}
+        sessions: {type: integer}
+        messages: {type: integer}
+        tokens_used: {type: integer, description: Dify 已上报 token 合计}
+    ChatQuotaGroupImpact:
+      type: object
+      required: [group, affected_accounts, reset_windows, messages_used_before]
+      properties:
+        group: {type: string, enum: [students, staff, visitors]}
+        affected_accounts: {type: integer, minimum: 0}
+        reset_windows: {type: integer, minimum: 0}
+        messages_used_before: {type: integer, minimum: 0}
+    ChatQuotaImpactResponse:
+      type: object
+      required: [date, groups]
+      properties:
+        date: {type: string, format: date}
+        groups:
+          type: array
+          items: {$ref: '#/components/schemas/ChatQuotaGroupImpact'}
+    ChatQuotaResetRequest:
+      type: object
+      required: [scope, group]
+      properties:
+        scope: {type: string, enum: [today]}
+        group: {type: string, enum: [students, staff, visitors]}
+        reason: {type: string, minLength: 1, maxLength: 200, default: 管理员批量重置当天 AI 限额}
+    ChatQuotaResetResponse:
+      type: object
+      required: [quota_date, group, affected_accounts, reset_windows, messages_used_before, result]
+      properties:
+        quota_date: {type: string, format: date}
+        group: {type: string, enum: [students, staff, visitors]}
+        affected_accounts: {type: integer, minimum: 0}
+        reset_windows: {type: integer, minimum: 0}
+        messages_used_before: {type: integer, minimum: 0}
+        result: {type: string, enum: [success]}
+    AiRegistrationRequest:
+      type: object
+      required: [event_id, customer_name, contact_info]
+      properties:
+        event_id: {type: integer, format: int64}
+        customer_name: {type: string}
+        contact_info: {type: string}
+        chat_session_id: {type: string}
+    AiRegistrationResponse:
+      type: object
+      required: [registration, lead]
+      properties:
+        registration: {$ref: '#/components/schemas/Registration'}
+        lead: {$ref: '#/components/schemas/Lead'}
+    AiLeadUpsertRequest:
+      type: object
+      required: [customer_name, contact_info]
+      properties:
+        customer_name: {type: string}
+        contact_info: {type: string}
+        background_info: {type: string}
+        intended_country: {type: string}
+        intended_major: {type: string}
+        source_channel: {type: string, default: chat}
+        chat_session_id: {type: string}
+        owner_employee_id: {type: integer, format: int64}
+    AiFollowUpRequest:
+      type: object
+      required: [lead_id, content]
+      properties:
+        lead_id: {type: integer, format: int64}
+        follow_type: {type: string, enum: [phone, wechat, meeting, email, other]}
+        content: {type: string}
+        next_plan: {type: string}
+    AiProfileEvaluateRequest:
+      type: object
+      required: [extracted, raw_text]
+      properties:
+        extracted:
+          type: object
+          additionalProperties: true
+          description: Dify 抽取出的结构化字段
+        raw_text: {type: string}
+        product_line: {type: string}
+    AiDailyReportRequest:
+      type: object
+      required: [report_date, raw_content, content]
+      properties:
+        report_date: {type: string, format: date}
+        raw_content: {type: string}
+        content: {type: string}
+        key_progress: {type: array, items: {type: string}}
+        risks: {type: array, items: {type: string}}
+        next_plan: {type: string}
+    ActionPrepareRequest:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          description: 稳定动作标识，例如 student.leave.create
+        parameters:
+          type: object
+          additionalProperties: true
+          description: 当前已收集的动作字段
+        chat_session_id: {type: string, maxLength: 64}
+    ActionMissingField:
+      type: object
+      required: [name, label, question]
+      properties:
+        name: {type: string}
+        label: {type: string}
+        question: {type: string}
+    ActionPrepareResponse:
+      type: object
+      required: [status, action, missing_fields, errors, normalized_parameters]
+      properties:
+        status: {type: string, enum: [needs_input, ready, completed]}
+        action: {type: string}
+        missing_fields:
+          type: array
+          items: {$ref: '#/components/schemas/ActionMissingField'}
+        errors: {type: array, items: {type: string}}
+        normalized_parameters:
+          type: object
+          additionalProperties: true
+        confirmation_text: {type: string, nullable: true}
+        action_token: {type: string, nullable: true, description: 30 分钟有效且绑定操作人的待确认令牌}
+        result:
+          nullable: true
+          description: 已完成动作的业务回执
+    ActionExecuteRequest:
+      type: object
+      required: [action_token, confirmed]
+      properties:
+        action_token: {type: string}
+        confirmed:
+          type: boolean
+          description: 仅当用户明确确认后传 true
+    ActionExecuteResponse:
+      type: object
+      required: [status, action, created, message, result]
+      properties:
+        status: {type: string, enum: [completed]}
+        action: {type: string}
+        created: {type: boolean, description: false 表示命中幂等回执}
+        message: {type: string}
+        result:
+          description: 业务记录或动作结果
+    AnswerCacheLookupRequest:
+      type: object
+      required: [question, channel, knowledge_domain]
+      properties:
+        question: {type: string, maxLength: 1000}
+        channel: {type: string, enum: [site, student, employee]}
+        knowledge_domain: {type: string, maxLength: 64}
+    AnswerCacheCitation:
+      type: object
+      required: [title]
+      properties:
+        title: {type: string}
+        snippet: {type: string}
+        url: {type: string}
+        score: {type: number, format: double}
+    AnswerCacheLookupResult:
+      type: object
+      required: [status, normalized_question, citations, hit_count]
+      properties:
+        status: {type: string, enum: [hit, miss, bypass]}
+        cache_key: {type: string}
+        normalized_question: {type: string}
+        answer: {type: string}
+        citations:
+          type: array
+          items: {$ref: '#/components/schemas/AnswerCacheCitation'}
+        expires_at: {type: string, format: date-time}
+        hit_count: {type: integer}
+        reason: {type: string}
+    AnswerCacheStoreRequest:
+      type: object
+      required: [question, channel, knowledge_domain, answer]
+      properties:
+        question: {type: string, maxLength: 1000}
+        channel: {type: string, enum: [site, student, employee]}
+        knowledge_domain: {type: string, maxLength: 64}
+        answer: {type: string}
+        evidence:
+          type: array
+          items: {type: object, additionalProperties: true}
+        source_metadata: {type: object, additionalProperties: true}
+    AnswerCacheStoreResult:
+      type: object
+      required: [stored]
+      properties:
+        stored: {type: boolean}
+        cache_key: {type: string}
+        expires_at: {type: string, format: date-time}
+        reason: {type: string}
+    AnswerCacheStatsItem:
+      type: object
+      required:
+        [channel, access_scope, knowledge_domain, active_entries, expired_entries,
+         cached_hit_count, lookup_count, hit_count, miss_count, bypass_count,
+         store_count, hit_rate]
+      properties:
+        channel: {type: string}
+        access_scope: {type: string}
+        knowledge_domain: {type: string}
+        active_entries: {type: integer}
+        expired_entries: {type: integer}
+        cached_hit_count: {type: integer}
+        lookup_count: {type: integer}
+        hit_count: {type: integer}
+        miss_count: {type: integer}
+        bypass_count: {type: integer}
+        store_count: {type: integer}
+        hit_rate: {type: number, format: double}
+    AnswerCacheStats:
+      type: object
+      required:
+        [entries, total_lookup_count, total_hit_count, total_miss_count,
+         total_bypass_count, total_store_count, hit_rate]
+      properties:
+        entries:
+          type: array
+          items: {$ref: '#/components/schemas/AnswerCacheStatsItem'}
+        total_lookup_count: {type: integer}
+        total_hit_count: {type: integer}
+        total_miss_count: {type: integer}
+        total_bypass_count: {type: integer}
+        total_store_count: {type: integer}
+        hit_rate: {type: number, format: double}
+    AnswerCacheEntryDeleteResult:
+      type: object
+      required: [deleted_count]
+      properties:
+        deleted_count: {type: integer}
+    AnswerCacheScopeDeleteResult:
+      type: object
+      required: [deleted_count, channel]
+      properties:
+        deleted_count: {type: integer}
+        channel: {type: string, enum: [site, student, employee]}
+        access_scope: {type: string}
+        knowledge_domain: {type: string}
+    AnswerFeedbackCreateRequest:
+      type: object
+      required: [session_id, rating]
+      properties:
+        session_id: {type: string, maxLength: 64}
+        rating: {type: integer, minimum: 1, maximum: 5}
+        comment: {type: string, maxLength: 1000}
+    AnswerFeedbackCreateResponse:
+      type: object
+      required: [feedback_id, queued, message]
+      properties:
+        feedback_id: {type: integer, format: int64}
+        queued: {type: boolean}
+        message: {type: string}
+    AnswerFeedback:
+      type: object
+      required: [id, channel, rating, status, create_time, update_time]
+      properties:
+        id: {type: integer, format: int64}
+        channel: {type: string, enum: [site, student, employee]}
+        rating: {type: integer, minimum: 1, maximum: 5}
+        comment: {type: string}
+        question: {type: string}
+        answer: {type: string}
+        status: {type: string, enum: [open, reviewed, resolved]}
+        resolution_note: {type: string}
+        create_time: {type: string, format: date-time}
+        update_time: {type: string, format: date-time}
+    AnswerFeedbackList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/AnswerFeedback'}
+        total: {type: integer}
+    AnswerFeedbackUpdateRequest:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string, enum: [open, reviewed, resolved]}
+        resolution_note: {type: string, maxLength: 1000}
+    ActionMetricSummary:
+      type: object
+      required:
+        [attempts, successes, failures, idempotent, success_rate,
+         tool_failure_rate, p95_latency_ms]
+      properties:
+        attempts: {type: integer}
+        successes: {type: integer}
+        failures: {type: integer}
+        idempotent: {type: integer}
+        success_rate: {type: number, format: double}
+        tool_failure_rate: {type: number, format: double}
+        p95_latency_ms: {type: integer}
+    CacheMetricSummary:
+      type: object
+      required: [lookups, hits, misses, bypasses, hit_rate]
+      properties:
+        lookups: {type: integer}
+        hits: {type: integer}
+        misses: {type: integer}
+        bypasses: {type: integer}
+        hit_rate: {type: number, format: double}
+    UnresolvedHotspot:
+      type: object
+      required: [question, count, last_seen]
+      properties:
+        question: {type: string}
+        count: {type: integer}
+        last_seen: {type: string, format: date-time}
+    ConversationQualityMetrics:
+      type: object
+      required:
+        [days, actions, cache, unresolved_count, top_unresolved]
+      properties:
+        days: {type: integer}
+        actions: {$ref: '#/components/schemas/ActionMetricSummary'}
+        cache: {$ref: '#/components/schemas/CacheMetricSummary'}
+        unresolved_count: {type: integer}
+        top_unresolved:
+          type: array
+          items: {$ref: '#/components/schemas/UnresolvedHotspot'}
+    Score:
+      type: object
+      required: [id, student_id, course_name, score, semester]
+      properties:
+        id: {type: integer, format: int64}
+        student_id: {type: integer, format: int64}
+        course_name: {type: string}
+        score: {type: number, format: double}
+        semester: {type: string, example: 2026-2027-1}
+        credit: {type: number, format: double}
+        recorded_by: {type: integer, format: int64}
+        create_time: {type: string, format: date-time}
+    ScoreList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Score'}}
+        total: {type: integer}
+    ScoreCreateRequest:
+      type: object
+      required: [course_name, score, semester]
+      properties:
+        course_name: {type: string}
+        score: {type: number, format: double, minimum: 0, maximum: 150}
+        semester: {type: string}
+        credit: {type: number, format: double}
+    ScoreUpdateRequest:
+      type: object
+      properties:
+        score: {type: number, format: double}
+        credit: {type: number, format: double}
+    FeedbackUpdateRequest:
+      type: object
+      properties:
+        status: {type: string, enum: [processing, resolved, closed]}
+        priority: {type: string, enum: [low, medium, high, urgent]}
+        assignee_id: {type: integer, format: int64}
+    AuditChange:
+      type: object
+      required: [object_type, row_action, field_name, value_redacted]
+      properties:
+        object_type: {type: string}
+        object_id: {type: string, nullable: true}
+        row_action: {type: string, enum: [create, update, delete]}
+        field_name: {type: string}
+        old_value: {nullable: true, description: 敏感值或正文不返回具体内容}
+        new_value: {nullable: true, description: 敏感值或正文不返回具体内容}
+        value_redacted: {type: boolean}
+    AuditLog:
+      type: object
+      required:
+        [id, request_id, operation_id, action, actor_kind, http_method, path,
+         result, duration_ms, create_time, changes]
+      properties:
+        id: {type: integer, format: int64}
+        request_id: {type: string}
+        operation_id: {type: string}
+        action: {type: string}
+        actor_kind: {type: string, enum: [user, ai, visitor, anonymous, system]}
+        actor_user_id: {type: integer, format: int64, nullable: true}
+        actor_key: {type: string, nullable: true, description: 登录失败时仅为用户名 HMAC 指纹}
+        chat_session_id: {type: string, nullable: true}
+        source_ip: {type: string, nullable: true}
+        http_method: {type: string}
+        path: {type: string}
+        object_type: {type: string, nullable: true}
+        object_id: {type: string, nullable: true}
+        result: {type: string, enum: [success, failed]}
+        error_code: {type: string, nullable: true}
+        duration_ms: {type: integer}
+        create_time: {type: string, format: date-time}
+        changes:
+          type: array
+          items: {$ref: '#/components/schemas/AuditChange'}
+    AuditLogPage:
+      type: object
+      required: [page, page_size, total, items]
+      properties:
+        page: {type: integer}
+        page_size: {type: integer}
+        total: {type: integer}
+        items: {type: array, items: {$ref: '#/components/schemas/AuditLog'}}
+    ProgressCreateRequest:
+      type: object
+      required: [target_school]
+      properties:
+        target_school: {type: string, minLength: 1, maxLength: 128}
+        target_major: {type: string, maxLength: 128}
+        stage: {type: string, enum: [document_prep, submitted, under_review, offer_received, visa_processing, enrolled], default: document_prep}
+        progress_detail: {type: string}
+        deadline: {type: string, format: date}
+        next_action: {type: string, maxLength: 255}
+        handler_id: {type: integer, format: int64, description: 仅管理员可指定；其余角色默认本人}
+    ProgressUpdateRequest:
+      type: object
+      properties:
+        target_school: {type: string, minLength: 1, maxLength: 128}
+        target_major: {type: string, maxLength: 128}
+        stage: {type: string, enum: [document_prep, submitted, under_review, offer_received, visa_processing, enrolled]}
+        progress_detail: {type: string}
+        deadline: {type: string, format: date}
+        next_action: {type: string, maxLength: 255}
+    DeadlineCreateRequest:
+      type: object
+      required: [deadline_type, title, deadline]
+      properties:
+        deadline_type: {type: string, enum: [paper, exam, application, visa, other]}
+        title: {type: string, minLength: 1, maxLength: 255}
+        description: {type: string}
+        deadline: {type: string, format: date-time}
+        reminder_enabled: {type: boolean, default: true}
+        reminder_days:
+          type: array
+          items: {type: integer}
+          description: 提前提醒天数，默认 [7, 3, 1]
+    DeadlineUpdateRequest:
+      type: object
+      properties:
+        deadline_type: {type: string, enum: [paper, exam, application, visa, other]}
+        title: {type: string, minLength: 1, maxLength: 255}
+        description: {type: string}
+        deadline: {type: string, format: date-time}
+        reminder_enabled: {type: boolean}
+        reminder_days:
+          type: array
+          items: {type: integer}
+    DeadlineCompleteRequest:
+      type: object
+      properties:
+        done: {type: boolean, default: true}
+    StudentMaterial:
+      type: object
+      required: [id, student_id, name, required, status, creator_id, create_time, update_time]
+      properties:
+        id: {type: integer, format: int64}
+        student_id: {type: integer, format: int64}
+        progress_id: {type: integer, format: int64, nullable: true}
+        name: {type: string}
+        description: {type: string, nullable: true}
+        required: {type: boolean}
+        status: {type: string, enum: [pending, uploaded, received, returned, void]}
+        file_name: {type: string, nullable: true}
+        upload_time: {type: string, format: date-time, nullable: true}
+        reviewer_id: {type: integer, format: int64, nullable: true}
+        review_time: {type: string, format: date-time, nullable: true}
+        review_comment: {type: string, nullable: true}
+        creator_id: {type: integer, format: int64}
+        create_time: {type: string, format: date-time}
+        update_time: {type: string, format: date-time}
+    StudentMaterialList:
+      type: object
+      required: [items, can_manage]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/StudentMaterial'}}
+        can_manage: {type: boolean, description: 当前用户是否可新增、审核、修改或作废该学生材料}
+    MaterialOverviewSummary:
+      type: object
+      required: [pending, uploaded, received, returned]
+      properties:
+        pending: {type: integer}
+        uploaded: {type: integer}
+        received: {type: integer}
+        returned: {type: integer}
+    MaterialOverviewItem:
+      type: object
+      required: [material_id, student_id, student_name, name, required, status, update_time]
+      properties:
+        material_id: {type: integer, format: int64}
+        student_id: {type: integer, format: int64}
+        student_name: {type: string}
+        name: {type: string}
+        required: {type: boolean}
+        status: {type: string, enum: [pending, uploaded, received, returned, void]}
+        file_name: {type: string, nullable: true}
+        upload_time: {type: string, format: date-time, nullable: true}
+        review_time: {type: string, format: date-time, nullable: true}
+        review_comment: {type: string, nullable: true}
+        update_time: {type: string, format: date-time}
+    MaterialOverview:
+      type: object
+      required: [page, page_size, total, summary, items]
+      properties:
+        page: {type: integer}
+        page_size: {type: integer}
+        total: {type: integer}
+        summary: {$ref: '#/components/schemas/MaterialOverviewSummary'}
+        items: {type: array, items: {$ref: '#/components/schemas/MaterialOverviewItem'}}
+    StudentMaterialCreateRequest:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string, maxLength: 255}
+        description: {type: string, maxLength: 1000, nullable: true}
+        required: {type: boolean, default: true}
+        progress_id: {type: integer, format: int64, nullable: true}
+    StudentMaterialUpdateRequest:
+      type: object
+      properties:
+        name: {type: string, maxLength: 255}
+        description: {type: string, maxLength: 1000, nullable: true}
+        required: {type: boolean}
+    StudentMaterialReviewRequest:
+      type: object
+      required: [decision]
+      properties:
+        decision: {type: string, enum: [received, returned]}
+        comment: {type: string, maxLength: 512}
+    MaterialTemplateItem:
+      type: object
+      required: [id, name, required, sort_order]
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string, maxLength: 255}
+        description: {type: string, maxLength: 500, nullable: true}
+        required: {type: boolean}
+        format_hint: {type: string, maxLength: 200, nullable: true}
+        sort_order: {type: integer}
+    MaterialTemplate:
+      type: object
+      required: [id, name, creator_id, status, create_time, update_time, items]
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string, maxLength: 200}
+        description: {type: string, maxLength: 1000, nullable: true}
+        school: {type: string, maxLength: 128, nullable: true}
+        country: {type: string, maxLength: 64, nullable: true}
+        source_file_id: {type: integer, format: int64, nullable: true}
+        creator_id: {type: integer, format: int64}
+        status: {type: string, enum: [active, disabled]}
+        create_time: {type: string, format: date-time}
+        update_time: {type: string, format: date-time}
+        items: {type: array, items: {$ref: '#/components/schemas/MaterialTemplateItem'}}
+    MaterialTemplateList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/MaterialTemplate'}}
+    MaterialTemplateItemInput:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string, maxLength: 255}
+        description: {type: string, maxLength: 500, nullable: true}
+        required: {type: boolean, default: true}
+        format_hint: {type: string, maxLength: 200, nullable: true}
+    MaterialTemplateCreateRequest:
+      type: object
+      required: [name, items]
+      properties:
+        name: {type: string, maxLength: 200}
+        description: {type: string, maxLength: 1000, nullable: true}
+        school: {type: string, maxLength: 128, nullable: true}
+        country: {type: string, maxLength: 64, nullable: true}
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: {$ref: '#/components/schemas/MaterialTemplateItemInput'}
+    MaterialTemplateUpdateRequest:
+      type: object
+      properties:
+        name: {type: string, maxLength: 200}
+        description: {type: string, maxLength: 1000, nullable: true}
+        school: {type: string, maxLength: 128, nullable: true}
+        country: {type: string, maxLength: 64, nullable: true}
+        items:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/MaterialTemplateItemInput'}
+    MaterialTemplateExtractResult:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/MaterialTemplateItemInput'}}
+    MaterialTemplateApplyRequest:
+      type: object
+      required: [student_ids]
+      properties:
+        student_ids:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items: {type: integer, format: int64}
+    MaterialTemplateApplyStudent:
+      type: object
+      required: [student_id]
+      properties:
+        student_id: {type: integer, format: int64}
+        inserted: {type: integer, default: 0}
+        skipped: {type: integer, default: 0}
+        error: {type: string, nullable: true}
+    MaterialTemplateApplyResult:
+      type: object
+      required: [students, inserted_total, skipped_total]
+      properties:
+        students: {type: array, items: {$ref: '#/components/schemas/MaterialTemplateApplyStudent'}}
+        inserted_total: {type: integer}
+        skipped_total: {type: integer}
+    DeadlineTemplateItem:
+      type: object
+      required: [id, title, deadline_type, offset_days, reminder_enabled, reminder_days, sort_order]
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string, maxLength: 255}
+        deadline_type: {type: string, enum: [paper, exam, application, visa, other]}
+        description: {type: string, maxLength: 1000, nullable: true}
+        offset_days: {type: integer, minimum: -3650, maximum: 3650}
+        reminder_enabled: {type: boolean}
+        reminder_days: {type: array, items: {type: integer}}
+        sort_order: {type: integer}
+    DeadlineTemplate:
+      type: object
+      required: [id, name, creator_id, status, create_time, update_time, items]
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string, maxLength: 200}
+        description: {type: string, maxLength: 1000, nullable: true}
+        school: {type: string, maxLength: 128, nullable: true}
+        country: {type: string, maxLength: 64, nullable: true}
+        source_file_id: {type: integer, format: int64, nullable: true}
+        creator_id: {type: integer, format: int64}
+        status: {type: string, enum: [active, disabled]}
+        create_time: {type: string, format: date-time}
+        update_time: {type: string, format: date-time}
+        items: {type: array, items: {$ref: '#/components/schemas/DeadlineTemplateItem'}}
+    DeadlineTemplateList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/DeadlineTemplate'}}
+    DeadlineTemplateItemInput:
+      type: object
+      required: [title]
+      properties:
+        title: {type: string, maxLength: 255}
+        deadline_type: {type: string, enum: [paper, exam, application, visa, other], default: other}
+        description: {type: string, maxLength: 1000, nullable: true}
+        offset_days: {type: integer, minimum: -3650, maximum: 3650, default: 0}
+        reminder_enabled: {type: boolean, default: true}
+        reminder_days: {type: array, items: {type: integer}, default: [7, 3, 1]}
+    DeadlineTemplateCreateRequest:
+      type: object
+      required: [name, items]
+      properties:
+        name: {type: string, maxLength: 200}
+        description: {type: string, maxLength: 1000, nullable: true}
+        school: {type: string, maxLength: 128, nullable: true}
+        country: {type: string, maxLength: 64, nullable: true}
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: {$ref: '#/components/schemas/DeadlineTemplateItemInput'}
+    DeadlineTemplateUpdateRequest:
+      type: object
+      properties:
+        name: {type: string, maxLength: 200}
+        description: {type: string, maxLength: 1000, nullable: true}
+        school: {type: string, maxLength: 128, nullable: true}
+        country: {type: string, maxLength: 64, nullable: true}
+        items:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/DeadlineTemplateItemInput'}
+    DeadlineTemplateExtractResult:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/DeadlineTemplateItemInput'}}
+    DeadlineTemplateApplyRequest:
+      type: object
+      required: [student_ids, base_date]
+      properties:
+        student_ids:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items: {type: integer, format: int64}
+        base_date: {type: string, format: date}
+    DeadlineTemplateApplyStudent:
+      type: object
+      required: [student_id]
+      properties:
+        student_id: {type: integer, format: int64}
+        inserted: {type: integer, default: 0}
+        skipped: {type: integer, default: 0}
+        error: {type: string, nullable: true}
+    DeadlineTemplateApplyResult:
+      type: object
+      required: [students, inserted_total, skipped_total]
+      properties:
+        students: {type: array, items: {$ref: '#/components/schemas/DeadlineTemplateApplyStudent'}}
+        inserted_total: {type: integer}
+        skipped_total: {type: integer}

@@ -1,0 +1,229 @@
+/* 公开签到页：手机优先，登机牌外形，浅色主题。 */
+.page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(700px 460px at 88% 8%, var(--sky) 0%, rgba(234, 240, 250, 0) 70%),
+    radial-gradient(520px 380px at 6% 100%, var(--orange-soft) 0%, rgba(255, 240, 230, 0) 70%),
+    var(--paper);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px clamp(16px, 4vw, 40px);
+  border-bottom: 1px solid var(--rule);
+  background: rgba(247, 244, 238, 0.82);
+  backdrop-filter: blur(12px);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  background: var(--navy);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.brand b {
+  font-size: 15px;
+  letter-spacing: 0.04em;
+}
+
+.tag {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.main {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: clamp(24px, 6vw, 64px) clamp(16px, 4vw, 40px);
+}
+
+.card,
+.ticket {
+  width: min(480px, 100%);
+  background: var(--card);
+  border-radius: 14px;
+  box-shadow: var(--shadow-ticket);
+  overflow: hidden;
+}
+
+.card {
+  padding: 28px 22px;
+}
+
+.band {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 20px;
+  background: var(--navy);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+
+.band[data-open] {
+  background: var(--orange);
+}
+
+.body {
+  display: grid;
+  gap: 16px;
+  padding: 22px 22px 26px;
+}
+
+.title {
+  margin: 0;
+  font-size: clamp(22px, 5vw, 27px);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.meta {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 12px 0;
+  border-block: 1px dashed var(--paper-3);
+}
+
+.meta div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 14px;
+}
+
+.meta dt {
+  flex: none;
+  color: var(--muted);
+}
+
+.meta dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+
+.closed {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  padding: 12px 0 4px;
+  text-align: center;
+  color: var(--ink-2);
+}
+
+.closed strong {
+  color: var(--ink);
+  font-size: 18px;
+}
+
+.closed p {
+  margin: 0;
+}
+
+.form {
+  display: grid;
+  gap: 14px;
+}
+
+.form label {
+  display: grid;
+  gap: 6px;
+}
+
+.form label span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.form input {
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: #fff;
+  font-size: 16px;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.form input:focus {
+  border-color: var(--navy);
+  box-shadow: 0 0 0 3px rgba(31, 58, 122, 0.1);
+}
+
+.submit {
+  padding: 12px 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--orange);
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.submit:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.err {
+  margin: 0;
+  color: var(--red);
+  font-size: 13px;
+}
+
+.done {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 8px 0 2px;
+  text-align: center;
+}
+
+.done p {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.done b {
+  color: var(--ink);
+}
+
+.hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.foot {
+  margin: 0;
+  padding: 0 16px 28px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}

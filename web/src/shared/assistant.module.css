@@ -1,0 +1,257 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 235px);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(300px, 0.8fr);
+  gap: 18px;
+  align-items: stretch;
+  overflow: hidden;
+}
+
+/* ---------- 主对话 ---------- */
+.chat {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--card);
+  overflow: hidden;
+}
+
+.chatHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--rule);
+  background: linear-gradient(180deg, #f9f6f0, #fffdf9);
+}
+
+.chatIntro {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.chatIntro b {
+  flex: none;
+  font-size: 15px;
+}
+
+.chatIntro small {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chatTools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.notesButton {
+  display: none;
+}
+
+.modeSwitch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  color: var(--green);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.live i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 3px rgba(29, 122, 76, 0.12);
+}
+
+.chatBody {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+/* 覆盖 ChatFrame 自带的最小高度和外框，让 iframe 填满主块。 */
+.chatBody .frame {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}
+
+.chatBody .frame iframe {
+  min-height: 0;
+}
+
+/* ---------- 右侧信息块 ---------- */
+.side {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.quick {
+  display: grid;
+  gap: 2px;
+}
+
+.quickItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 8px;
+  border-radius: 9px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.quickItem:hover {
+  background: var(--sky);
+}
+
+.quickIcon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--paper-2);
+  color: var(--navy);
+  font-size: 15px;
+}
+
+.quickItem b {
+  display: block;
+  font-size: 14px;
+}
+
+.quickItem small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.infoList {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.infoList li {
+  display: grid;
+  gap: 2px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--rule);
+}
+
+.infoList li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.infoList b {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.infoList small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.caps {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.more {
+  display: inline-block;
+  margin-top: 10px;
+  color: var(--navy);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.more:hover {
+  color: var(--orange-ink);
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+@media (max-width: 1000px), (max-height: 760px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+  .side {
+    display: none;
+  }
+  .notesButton {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 768px) {
+  .chatHead {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .chatIntro {
+    width: 100%;
+  }
+  .chatTools {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 640px) {
+  .chatIntro small {
+    display: none;
+  }
+  .chatHead {
+    padding: 9px 12px;
+  }
+}

@@ -1,0 +1,175 @@
+app:
+  description: ''
+  icon: 🤖
+  icon_background: '#EAF0FA'
+  icon_type: emoji
+  mode: workflow
+  name: 材料清单抽取
+  use_icon_as_answer_icon: false
+dependencies:
+- current_identifier: null
+  type: marketplace
+  value:
+    marketplace_plugin_unique_identifier: langgenius/tongyi:0.2.31@926fd1a0b74653a701d3577565ee8cd7a31b4ff82ac6553e1a45c50f9135ec0b
+    version: null
+kind: app
+site:
+  chat_color_theme: '#1F3A7A'
+  chat_color_theme_inverted: true
+  copyright: null
+  custom_disclaimer: ''
+  default_language: zh-Hans
+  description: null
+  icon: 🤖
+  icon_background: '#EAF0FA'
+  icon_type: emoji
+  input_placeholder: 输入消息，按 Enter 发送
+  privacy_policy: null
+  show_workflow_steps: true
+  title: ''
+  use_icon_as_answer_icon: false
+version: 0.7.0
+workflow:
+  conversation_variables: []
+  environment_variables: []
+  features:
+    file_upload:
+      enabled: false
+    opening_statement: ''
+    retriever_resource:
+      enabled: true
+    sensitive_word_avoidance:
+      enabled: false
+    speech_to_text:
+      enabled: false
+    suggested_questions: []
+    suggested_questions_after_answer:
+      enabled: false
+    text_to_speech:
+      enabled: false
+      language: ''
+      voice: ''
+  graph:
+    edges:
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: start
+        targetType: document-extractor
+      id: e-start-extract_document
+      source: start
+      sourceHandle: source
+      target: extract_document
+      targetHandle: target
+      type: custom
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: document-extractor
+        targetType: llm
+      id: e-extract_document-llm
+      source: extract_document
+      sourceHandle: source
+      target: llm
+      targetHandle: target
+      type: custom
+    - data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: end
+      id: e-llm-end
+      source: llm
+      sourceHandle: source
+      target: end
+      targetHandle: target
+      type: custom
+    nodes:
+    - data:
+        desc: ''
+        selected: false
+        title: 开始
+        type: start
+        variables:
+        - allowed_file_extensions:
+          - .pdf
+          - .docx
+          allowed_file_types:
+          - document
+          allowed_file_upload_methods:
+          - local_file
+          label: 学校要求文档
+          required: true
+          type: file
+          variable: document
+      id: start
+      position:
+        x: 80
+        y: 280
+      type: custom
+    - data:
+        title: 读取文档正文
+        type: document-extractor
+        variable_selector:
+        - start
+        - document
+      id: extract_document
+      position:
+        x: 380
+        y: 280
+      type: custom
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        desc: ''
+        model:
+          completion_params:
+            enable_thinking: false
+            temperature: 0
+          mode: chat
+          name: qwen4-max
+          provider: langgenius/tongyi/tongyi
+        prompt_template:
+        - id: c4b06f1e-0f5e-4f6e-9d9a-6f5b7a2c1d30
+          role: system
+          text: '你是留学申请材料清单抽取助手。从给定文档中找出申请者需要提交的材料，逐项输出 JSON 数组。
+
+            每个条目字段：name（材料名称）、description（说明）、required（是否必需，布尔值）、format_hint（格式要求，如
+            PDF、原件、翻译件）。
+
+            只依据文档明确写出的内容；文档没写清是否必需时一律 required=false，不要编造材料或格式要求。
+
+            只输出 JSON 数组，不要解释文字，不要输出 Markdown 代码块。'
+        - id: 6a1f9c2d-3b4e-4a7f-8c5d-2e1f0b9a8c77
+          role: user
+          text: '学校要求文档正文：
+
+            {{#extract_document.text#}}'
+        selected: false
+        title: 抽取材料清单
+        type: llm
+        variables: []
+        vision:
+          enabled: false
+      id: llm
+      position:
+        x: 700
+        y: 280
+      type: custom
+    - data:
+        desc: ''
+        outputs:
+        - value_selector:
+          - llm
+          - text
+          variable: extracted
+        selected: false
+        title: 输出
+        type: end
+      id: end
+      position:
+        x: 1020
+        y: 280
+      type: custom
+  rag_pipeline_variables: []

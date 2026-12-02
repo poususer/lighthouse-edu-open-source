@@ -1,0 +1,37 @@
+.wrap {
+  min-height: 100vh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 18px;
+  padding: 40px 20px;
+  text-align: center;
+}
+
+.title {
+  margin: 8px 0 0;
+  font-size: clamp(24px, 3vw, 36px);
+  letter-spacing: -0.01em;
+}
+
+.hint {
+  margin: 0;
+  max-width: 36ch;
+  color: var(--muted);
+}
+
+.stamp {
+  margin: 10px 0;
+}
+
+.link {
+  font-size: 14px;
+  color: var(--navy);
+}
+
+.pending {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 56px 8px;
+}

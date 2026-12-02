@@ -1,0 +1,104 @@
+.flap {
+  --h: 1.9em;
+  --w: 1.22em;
+  --bg: #fffdf8;
+  --bg-top: #ffffff;
+  --fg: var(--navy);
+  --edge: rgba(31, 58, 122, 0.16);
+  --hinge: rgba(31, 58, 122, 0.14);
+  display: inline-flex;
+  gap: 0.12em;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.flap[data-size="sm"] { font-size: 13.5px; --w: 1.05em; --h: 1.75em; gap: 0.08em; }
+.flap[data-size="md"] { font-size: 16px; }
+.flap[data-size="lg"] { font-size: clamp(20px, 2.4vw, 30px); }
+.flap[data-size="xl"] { font-size: clamp(28px, 5.2vw, 68px); --h: 1.6em; --w: 1em; gap: 0.08em; }
+
+.flap[data-tone="accent"] { --bg: var(--orange); --bg-top: #ff7a40; --fg: #fff; --edge: rgba(201, 74, 18, 0.5); --hinge: rgba(120, 40, 0, 0.25); }
+.flap[data-tone="navy"] { --bg: var(--navy); --bg-top: var(--navy-2); --fg: #fff; --edge: rgba(10, 20, 50, 0.5); --hinge: rgba(0, 0, 0, 0.3); }
+
+.cell {
+  position: relative;
+  display: inline-block;
+  width: var(--w);
+  height: var(--h);
+  perspective: 6em;
+  border-radius: 0.14em;
+  box-shadow: inset 0 0 0 1px var(--edge), 0 0.08em 0.18em -0.04em rgba(31, 58, 122, 0.25);
+}
+
+.cell[data-wide] {
+  --w: 1.75em;
+}
+
+.half {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 50%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  backface-visibility: hidden;
+}
+
+.half > span {
+  display: block;
+  height: var(--h);
+  line-height: var(--h);
+  text-align: center;
+}
+
+.top {
+  top: 0;
+  border-radius: 0.14em 0.14em 0 0;
+  transform-origin: 50% 100%;
+  background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg) 100%);
+}
+
+.bottom {
+  bottom: 0;
+  border-radius: 0 0 0.14em 0.14em;
+  transform-origin: 50% 0%;
+}
+
+.bottom > span {
+  transform: translateY(-50%);
+}
+
+/* 中缝：翻牌的轴 */
+.cell::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(50% - 0.5px);
+  height: 1px;
+  background: var(--hinge);
+  z-index: 3;
+}
+
+.flapTop {
+  z-index: 2;
+  animation: flipTop 62ms ease-in both;
+}
+
+.flapBottom {
+  z-index: 2;
+  animation: flipBottom 62ms 31ms ease-out both;
+}
+
+@keyframes flipTop {
+  from { transform: rotateX(0deg); }
+  to { transform: rotateX(-90deg); }
+}
+
+@keyframes flipBottom {
+  from { transform: rotateX(90deg); }
+  to { transform: rotateX(0deg); }
+}

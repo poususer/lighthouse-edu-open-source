@@ -1,0 +1,336 @@
+.page {
+  width: 100%;
+  max-width: 1440px;
+  gap: 22px;
+}
+
+.profile {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding: 20px 22px;
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at 0 0, rgba(31, 58, 122, 0.06), transparent 34%),
+    var(--card);
+  box-shadow: 0 1px 2px rgba(29, 31, 36, 0.04);
+}
+
+.back {
+  flex: none;
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1 1 360px;
+  min-width: 0;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--navy);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.identityBody {
+  min-width: 0;
+}
+
+.nameRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.nameRow h1 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 0;
+  margin-top: 7px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.meta span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+}
+
+.meta span + span::before {
+  content: "";
+  width: 1px;
+  height: 11px;
+  margin: 0 10px;
+  background: var(--rule);
+}
+
+.meta b {
+  color: var(--ink-2);
+  font-weight: 550;
+}
+
+.topActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 22px;
+  align-items: stretch;
+}
+
+.grid > section {
+  min-width: 0;
+  height: 100%;
+}
+
+.panelSlot {
+  min-width: 0;
+}
+
+.panelSlot > section {
+  height: 100%;
+}
+
+.materialsSlot,
+.deadlineSlot {
+  scroll-margin-top: 76px;
+}
+
+.span4 {
+  grid-column: span 4;
+}
+
+.span8 {
+  grid-column: span 8;
+}
+
+.span12 {
+  grid-column: 1 / -1;
+}
+
+.academicCard dl {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.grid > section > header,
+.grid > div > section > header {
+  align-items: center;
+  min-height: 34px;
+}
+
+.grid > section > header button,
+.grid > div > section > header button {
+  min-height: 30px;
+}
+
+.headerActions,
+.itemActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.itemMeta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.list {
+  display: grid;
+  gap: 10px;
+}
+
+.item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+
+.item:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.itemMain {
+  min-width: 0;
+}
+
+.itemMain b {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.itemMain small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.placeholder {
+  display: flex;
+  align-items: center;
+  min-height: 72px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.stats {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  min-height: 72px;
+}
+
+.stats div {
+  min-width: 72px;
+}
+
+.stats small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.stats b {
+  font-size: 22px;
+}
+
+@media (max-width: 1100px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .span4 {
+    grid-column: span 1;
+  }
+
+  .span8,
+  .span12,
+  .deadlineSlot {
+    grid-column: 1 / -1;
+  }
+
+  .academicCard dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .profile {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 14px;
+    padding: 16px;
+  }
+
+  .identity {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .topActions {
+    margin-left: 0;
+    justify-self: end;
+  }
+
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+
+  .span4,
+  .span8,
+  .span12,
+  .deadlineSlot {
+    grid-column: 1 / -1;
+  }
+
+  .academicCard dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .page {
+    gap: 18px;
+  }
+
+  .profile {
+    grid-template-columns: 1fr;
+  }
+
+  .back,
+  .topActions {
+    justify-self: start;
+  }
+
+  .identity {
+    grid-column: 1;
+  }
+
+  .topActions {
+    grid-column: 1;
+    grid-row: 3;
+  }
+
+  .avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+  }
+
+  .grid {
+    gap: 16px;
+  }
+
+  .nameRow h1 {
+    font-size: 23px;
+  }
+
+  .academicCard dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,0 +1,196 @@
+.page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 18px clamp(16px, 4vw, 48px) 28px;
+  background:
+    radial-gradient(900px 560px at 50% 62%, var(--sky) 0%, rgba(234, 240, 250, 0) 70%),
+    radial-gradient(500px 360px at 92% 8%, var(--orange-soft) 0%, rgba(255, 240, 230, 0) 70%);
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.back {
+  text-decoration: none;
+  color: var(--navy);
+}
+
+.center {
+  flex: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: clamp(24px, 5vh, 40px);
+}
+
+.flap {
+  max-width: 100%;
+}
+
+.pass {
+  --cut: 70%;
+  width: min(720px, calc(100vw - 32px));
+  display: grid;
+  grid-template-columns: 70% 30%;
+  animation: in 0.5s var(--ease-out);
+}
+
+.pass[data-state="denied"] {
+  animation: shake 0.42s ease;
+}
+
+@keyframes in {
+  from { opacity: 0; transform: translateY(18px); }
+}
+
+@keyframes shake {
+  20%, 60% { transform: translateX(-9px); }
+  40%, 80% { transform: translateX(9px); }
+}
+
+.main {
+  display: grid;
+  align-content: start;
+}
+
+.band {
+  display: flex;
+  justify-content: space-between;
+  padding: 12px 24px;
+  background: var(--navy);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  border-radius: 10px 0 0 0;
+}
+
+.band span:last-child {
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+.fields {
+  display: grid;
+  gap: 18px;
+  padding: 24px 24px 4px;
+}
+
+.fields label {
+  display: grid;
+  gap: 4px;
+}
+
+.fields input {
+  width: 100%;
+  padding: 8px 0 6px;
+  border: 0;
+  border-bottom: 2px solid var(--paper-3);
+  background: transparent;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.fields input:focus {
+  border-color: var(--orange);
+}
+
+.err {
+  min-height: 1.5em;
+  margin: 10px 24px 16px;
+  color: var(--red);
+  font-size: 13px;
+}
+
+.stub {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 20px 20px 20px 24px;
+  border-radius: 0 10px 10px 0;
+  transition: transform 0.7s var(--ease-out);
+}
+
+.role {
+  font-size: 22px;
+  color: var(--navy);
+}
+
+.dept {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.stub .barcode,
+.stub > div {
+  margin-top: 8px;
+}
+
+.board {
+  margin-top: auto;
+  padding: 13px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--orange);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.3em;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.2s var(--ease-out), box-shadow 0.2s;
+}
+
+.board:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px -10px rgba(255, 106, 43, 0.75);
+}
+
+.board:disabled {
+  cursor: default;
+  background: var(--navy);
+}
+
+/* 登录成功：沿齿孔撕下存根 */
+.pass[data-state="torn"] .stub {
+  transform: translate(30px, 16px) rotate(6deg);
+  transition-delay: 0.45s;
+}
+
+.stamp {
+  position: absolute;
+  left: -70px;
+  top: 32%;
+  z-index: 2;
+}
+
+.foot {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .pass {
+    --cut: 200%;
+    grid-template-columns: 1fr;
+  }
+  .stub {
+    border-top: 2px dashed var(--paper-3);
+    border-radius: 0 0 10px 10px;
+  }
+  .stamp {
+    left: auto;
+    right: 18px;
+    top: 10px;
+  }
+}

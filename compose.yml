@@ -1,0 +1,137 @@
+x-api-environment: &api-environment
+  DB_DSN: ${DB_DSN:-mysql+pymysql://edu:${MYSQL_PASSWORD:-local-scaffold-only}@mysql:3306/education_service}
+  NL2SQL_DSN: ${NL2SQL_DSN:-}
+  JWT_SECRET: ${JWT_SECRET:-local-development-only-change-before-exposing}
+  AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-}
+  DIFY_BASE_URL: ${DIFY_BASE_URL:-}
+  DIFY_APP_KEY_CUSTOMER: ${DIFY_APP_KEY_CUSTOMER:-}
+  DIFY_APP_KEY_STUDENT: ${DIFY_APP_KEY_STUDENT:-}
+  DIFY_APP_KEY_EMPLOYEE: ${DIFY_APP_KEY_EMPLOYEE:-}
+  DIFY_APP_KEY_PROFILE: ${DIFY_APP_KEY_PROFILE:-}
+  DIFY_APP_KEY_QUERY: ${DIFY_APP_KEY_QUERY:-}
+  DIFY_APP_KEY_REPORT: ${DIFY_APP_KEY_REPORT:-}
+  DIFY_APP_KEY_CONTRACT: ${DIFY_APP_KEY_CONTRACT:-}
+  DIFY_APP_KEY_DRAFT: ${DIFY_APP_KEY_DRAFT:-}
+  DIFY_APP_KEY_MATERIAL_TEMPLATE: ${DIFY_APP_KEY_MATERIAL_TEMPLATE:-}
+  DIFY_APP_KEY_DEADLINE_TEMPLATE: ${DIFY_APP_KEY_DEADLINE_TEMPLATE:-}
+  CHAT_WINDOW_MAX_TURNS: ${CHAT_WINDOW_MAX_TURNS:-6}
+  CHAT_VISITOR_DAILY_TURNS: ${CHAT_VISITOR_DAILY_TURNS:-12}
+  CHAT_STUDENT_DAILY_TURNS: ${CHAT_STUDENT_DAILY_TURNS:-30}
+  CHAT_STAFF_DAILY_TURNS: ${CHAT_STAFF_DAILY_TURNS:-60}
+  WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:${WEB_BIND_PORT:-13000}}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  UPLOAD_DIR: ${UPLOAD_DIR:-/var/lib/lighthouse/uploads}
+  TZ: Asia/Shanghai
+
+services:
+  mysql:
+    image: mysql:8.0
+    command: ["--default-authentication-plugin=mysql_native_password"]
+    environment:
+      MYSQL_DATABASE: education_service
+      MYSQL_USER: edu
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-local-scaffold-only}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-local-root-only}
+      TZ: Asia/Shanghai
+    ports: ["127.0.0.1:${MYSQL_BIND_PORT:-13306}:3306"]
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./db/db_init.sql:/docker-entrypoint-initdb.d/001-base.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql --protocol=tcp -h 127.0.0.1 -u $$MYSQL_USER $$MYSQL_DATABASE -e 'SELECT 1 FROM notification_log LIMIT 0'"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+      start_period: 40s
+    mem_limit: 768m
+    restart: unless-stopped
+    networks: [edu]
+
+  migrate:
+    build: ./backend
+    environment:
+      <<: *api-environment
+      MIGRATIONS_DIR: /srv/migrations
+      MIGRATION_STRATEGY: ${MIGRATION_STRATEGY:-auto}
+    volumes:
+      - ./migrations:/srv/migrations:ro
+    command: ["python", "-m", "app.bootstrap.migrate"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: "no"
+    networks: [edu]
+
+  bootstrap-admin:
+    build: ./backend
+    environment:
+      <<: *api-environment
+      BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:-admin}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-系统管理员}
+    command: ["python", "-m", "app.bootstrap.admin"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+    networks: [edu]
+
+  seed:
+    profiles: ["tools"]
+    build: ./backend
+    environment:
+      <<: *api-environment
+      SEED_DEFAULT_PASSWORD: ${SEED_DEFAULT_PASSWORD:-}
+    entrypoint: ["python", "-m", "app.seeding.cli"]
+    command: ["--preset", "minimal"]
+    depends_on:
+      bootstrap-admin:
+        condition: service_completed_successfully
+    restart: "no"
+    networks: [edu]
+
+  api:
+    build: ./backend
+    environment: *api-environment
+    ports: ["127.0.0.1:${API_BIND_PORT:-8000}:8000"]
+    volumes:
+      - uploads:${UPLOAD_DIR:-/var/lib/lighthouse/uploads}
+    depends_on:
+      bootstrap-admin:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/healthz', timeout=3).read()"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    mem_limit: 384m
+    restart: unless-stopped
+    networks: [edu]
+
+  web:
+    build:
+      context: ./web
+      args:
+        VITE_DIFY_BASE: ${VITE_DIFY_BASE:-}
+        VITE_DIFY_APP_SITE: ${VITE_DIFY_APP_SITE:-}
+        VITE_DIFY_APP_STUDENT: ${VITE_DIFY_APP_STUDENT:-}
+        VITE_DIFY_APP_EMPLOYEE: ${VITE_DIFY_APP_EMPLOYEE:-}
+    ports: ["127.0.0.1:${WEB_BIND_PORT:-13000}:80"]
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    mem_limit: 96m
+    restart: unless-stopped
+    networks: [edu]
+
+networks:
+  edu:
+
+volumes:
+  mysql-data:
+  uploads:

@@ -1,0 +1,160 @@
+app:
+  description: 智能报告撰写：把确定性统计写成管理层报告
+  icon: 📊
+  icon_background: '#EAF0FA'
+  icon_type: emoji
+  mode: workflow
+  name: 智能报告
+  use_icon_as_answer_icon: false
+dependencies:
+- current_identifier: null
+  type: marketplace
+  value:
+    marketplace_plugin_unique_identifier: langgenius/tongyi:0.2.31@926fd1a0b74653a701d3577565ee8cd7a31b4ff82ac6553e1a45c50f9135ec0b
+    version: null
+kind: app
+site:
+  chat_color_theme: '#1F3A7A'
+  chat_color_theme_inverted: true
+  copyright: null
+  custom_disclaimer: ''
+  default_language: zh-Hans
+  description: null
+  icon: 📊
+  icon_background: '#EAF0FA'
+  icon_type: emoji
+  input_placeholder: 输入消息，按 Enter 发送
+  privacy_policy: null
+  show_workflow_steps: true
+  title: ''
+  use_icon_as_answer_icon: false
+version: 0.7.0
+workflow:
+  conversation_variables: []
+  environment_variables: []
+  features:
+    file_upload:
+      enabled: false
+    opening_statement: ''
+    retriever_resource:
+      enabled: true
+    sensitive_word_avoidance:
+      enabled: false
+    speech_to_text:
+      enabled: false
+    suggested_questions: []
+    suggested_questions_after_answer:
+      enabled: false
+    text_to_speech:
+      enabled: false
+      language: ''
+      voice: ''
+  graph:
+    edges:
+    - id: e-start-llm
+      source: start
+      target: llm
+      sourceHandle: source
+      targetHandle: target
+      type: custom
+      data:
+        sourceType: start
+        targetType: llm
+        isInLoop: false
+        isInIteration: false
+    - id: e-llm-end
+      source: llm
+      target: end
+      sourceHandle: source
+      targetHandle: target
+      type: custom
+      data:
+        sourceType: llm
+        targetType: end
+        isInLoop: false
+        isInIteration: false
+    nodes:
+    - data:
+        desc: ''
+        selected: false
+        title: 开始
+        type: start
+        variables:
+        - variable: report_type
+          label: 报告类型
+          type: text-input
+          required: true
+          max_length: 64
+          options: []
+        - variable: period
+          label: 统计周期
+          type: text-input
+          required: true
+          max_length: 64
+          options: []
+        - variable: metrics
+          label: 统计数据 JSON
+          type: paragraph
+          required: true
+          max_length: 20000
+      id: start
+      position:
+        x: 80
+        y: 280
+      type: custom
+    - data:
+        context:
+          enabled: false
+          variable_selector: []
+        desc: ''
+        model:
+          completion_params:
+            temperature: 0.3
+            enable_thinking: false
+          mode: chat
+          name: qwen4-max
+          provider: langgenius/tongyi/tongyi
+        prompt_template:
+        - id: 4d1f2b7a-9c3e-4a58-8b71-2e6f0d9c5a13
+          role: system
+          text: |
+            你是留学服务机构的经营分析师，面向管理层写报告。
+            只使用给定的统计数据，数字必须与数据一致；数据为空的项写「本期无数据」，不要编造、不要补零、不要推测缺失数字。
+            统计数据里的 JSON 字段名是英文，正文用简体中文表述。
+            只输出一个 JSON 对象，不要解释，不要代码块。
+        - id: 7b2e9c41-3f6a-4d18-a5c2-91e8b4d0f736
+          role: user
+          text: |
+            报告类型：{{#start.report_type#}}
+            统计周期：{{#start.period#}}
+            统计数据：{{#start.metrics#}}
+
+            输出 JSON，字段齐全：
+            {"summary":"3-5 句总体结论，引用关键数字","key_points":["最多 5 条，每条不超过 80 字"],"risks":["最多 5 条风险或异常，没有就空数组"],"actions":["最多 5 条可执行建议"]}
+        selected: false
+        title: 撰写报告
+        type: llm
+        variables: []
+        vision:
+          enabled: false
+      id: llm
+      position:
+        x: 400
+        y: 280
+      type: custom
+    - data:
+        desc: ''
+        outputs:
+        - variable: text
+          value_selector:
+          - llm
+          - text
+        selected: false
+        title: 输出
+        type: end
+      id: end
+      position:
+        x: 760
+        y: 280
+      type: custom
+  rag_pipeline_variables: []

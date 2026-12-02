@@ -1,0 +1,211 @@
+/* 右下角 AI 助手气泡。z-index 低于弹窗和抽屉（40/41），高于顶栏（20）。 */
+.fab {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 31;
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--navy);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  box-shadow: 0 0 0 4px var(--card), 0 14px 30px -10px rgba(31, 58, 122, 0.55);
+  transition: transform 0.2s var(--ease-out), background 0.2s;
+}
+
+/* 橙色小点只做提示 */
+.fab::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--navy);
+  border-radius: 50%;
+  background: var(--orange);
+}
+
+.fab:hover {
+  transform: translateY(-2px);
+  background: var(--navy-2);
+}
+
+.fab[data-dragging] {
+  cursor: grabbing;
+  transform: none;
+}
+
+.panel {
+  position: fixed;
+  right: 24px;
+  bottom: 100px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  width: 420px;
+  height: min(680px, calc(100dvh - 100px));
+  border: 1px solid var(--rule);
+  border-radius: 20px;
+  background: var(--card);
+  box-shadow: 0 28px 70px -28px rgba(31, 58, 122, 0.5);
+  overflow: hidden;
+  animation: pop 0.28s var(--ease-out);
+}
+
+.panel[hidden] {
+  display: none;
+}
+
+@keyframes pop {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 10px 14px;
+  border-bottom: 1px solid var(--rule);
+  background: linear-gradient(180deg, #fffdf9, #f9f6f0);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--navy), #31529a);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.headText {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.titleRow b {
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.2;
+}
+
+.online {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 2px rgba(29, 122, 76, 0.12);
+}
+
+.onlineText {
+  color: var(--green);
+  font-size: 11px;
+}
+
+.headText small {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.headActions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.iconBtn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--ink-2);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.iconBtn:hover {
+  border-color: var(--navy);
+  background: var(--sky);
+  color: var(--navy);
+}
+
+.close {
+  font-size: 20px;
+}
+
+/* 两个类名叠加，保证覆盖 ChatFrame 自带的边框和最小高度 */
+.panel .frame {
+  flex: 1;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+@media (max-width: 640px) {
+  .fab {
+    right: 16px;
+    bottom: 16px;
+    width: 54px;
+    height: 54px;
+    font-size: 14px;
+  }
+  .panel {
+    inset: 8px;
+    width: auto;
+    height: auto;
+    border-radius: 20px;
+  }
+}
+
+/* 学生端：手机底部有 Tab 栏，气泡和面板整体让开 */
+@media (max-width: 768px) {
+  .fab[data-above-tabs] {
+    bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+  .panel[data-above-tabs] {
+    inset: 8px 8px calc(76px + env(safe-area-inset-bottom)) 8px;
+    width: auto;
+    height: auto;
+  }
+}

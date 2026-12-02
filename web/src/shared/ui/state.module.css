@@ -1,0 +1,35 @@
+.state {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  padding: 22px 20px;
+  border: 1px dashed var(--rule);
+  border-radius: 8px;
+  color: var(--muted);
+}
+
+.code {
+  font-size: 12px;
+  color: var(--orange-ink);
+}
+
+.title {
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.hint {
+  font-size: 13px;
+}
+
+.skeleton {
+  display: block;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--paper-2), var(--paper-3), var(--paper-2));
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+@keyframes shimmer {
+  to { background-position: -200% 0; }
+}

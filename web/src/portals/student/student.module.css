@@ -1,0 +1,510 @@
+/* ---------- shell ---------- */
+.shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 10px clamp(16px, 4vw, 48px);
+  background: rgba(255, 253, 249, 0.9);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--rule);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--navy);
+  color: #fff;
+  font-weight: 800;
+}
+
+.topNav {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.topNav a {
+  padding: 6px 12px;
+  border-radius: 4px;
+  text-decoration: none;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.topNav a:hover {
+  color: var(--navy);
+}
+
+.topNav a:global(.active) {
+  background: var(--navy);
+  color: #fff;
+  font-weight: 650;
+}
+
+.logout {
+  padding: 5px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.main {
+  flex: 1;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: clamp(18px, 3vw, 36px) clamp(14px, 3vw, 32px) 40px;
+}
+
+.tabs {
+  display: none;
+}
+
+/* ---------- home ---------- */
+.home {
+  display: grid;
+  gap: 22px;
+}
+
+.hello {
+  margin: 0;
+  font-size: clamp(20px, 2.4vw, 28px);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.pass {
+  --cut: 69%;
+  overflow: visible;
+}
+
+.band {
+  display: flex;
+  justify-content: space-between;
+  padding: 12px 24px;
+  border-radius: 10px 10px 0 0;
+  background: var(--navy);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.passBody {
+  display: grid;
+  grid-template-columns: 69% 31%;
+}
+
+.passMain {
+  display: grid;
+  gap: 20px;
+  padding: 22px 26px 26px;
+}
+
+.route {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.route b {
+  display: block;
+  font-size: clamp(30px, 3.6vw, 44px);
+  line-height: 1.1;
+}
+
+.routeLine {
+  flex: 1;
+  position: relative;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--paper-3) 0 6px, transparent 6px 12px);
+}
+
+.routeLine span {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -54%);
+  padding: 0 8px;
+  background: var(--card);
+  color: var(--orange);
+  font-size: 24px;
+}
+
+.meta {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  padding: 14px 0;
+  border-block: 1px solid var(--rule);
+}
+
+.flight {
+  display: grid;
+  gap: 12px;
+}
+
+.flightHead b {
+  display: block;
+  font-size: 19px;
+}
+
+.flightHead small {
+  color: var(--muted);
+}
+
+.stages {
+  --at: 0;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  margin: 10px 0 0;
+  padding: 26px 0 0;
+  list-style: none;
+}
+
+/* 航线：已飞过的段实线橙色，未飞的段虚线 */
+.stages::before,
+.stages::after {
+  content: "";
+  position: absolute;
+  top: 10px;
+  left: calc(100% / 12);
+  height: 2px;
+}
+
+.stages::before {
+  right: calc(100% / 12);
+  background: repeating-linear-gradient(90deg, var(--paper-3) 0 5px, transparent 5px 10px);
+}
+
+.stages::after {
+  width: calc((100% - 100% / 6) * var(--at));
+  background: var(--orange);
+  transform-origin: left;
+  animation: fly 1.4s 0.3s var(--ease-out) both;
+}
+
+@keyframes fly {
+  from { transform: scaleX(0); }
+}
+
+.stages li {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  text-align: center;
+}
+
+.stages li::before {
+  content: "";
+  position: absolute;
+  top: -21px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--paper-3);
+  background: var(--card);
+}
+
+.stages li[data-state="past"]::before {
+  border-color: var(--orange);
+  background: var(--orange);
+}
+
+.stages li[data-state="now"]::before {
+  border-color: var(--orange);
+  box-shadow: 0 0 0 5px rgba(255, 91, 31, 0.2);
+}
+
+.stages li small {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.stages li[data-state="past"] small {
+  color: var(--ink-2);
+}
+
+.stages li[data-state="now"] small {
+  color: var(--orange-ink);
+  font-weight: 700;
+}
+
+.plane {
+  position: absolute;
+  top: -2px;
+  left: calc(100% / 12 + (100% - 100% / 6) * var(--at));
+  transform: translateX(-50%);
+  color: var(--orange);
+  font-size: 22px;
+  line-height: 1;
+  animation: planeIn 1.4s 0.3s var(--ease-out) both;
+}
+
+@keyframes planeIn {
+  from { left: calc(100% / 12); }
+}
+
+.detail {
+  margin: 4px 0 0;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+.stub {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 22px 22px 22px 28px;
+}
+
+.countdown {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 6px;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+
+.nextTitle {
+  font-size: 16px;
+  line-height: 1.35;
+}
+
+.stub small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.action {
+  display: grid;
+  gap: 2px;
+  margin: 10px 0 auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+  font-size: 14px;
+}
+
+.passStamp {
+  position: absolute;
+  right: 34%;
+  top: 50%;
+  pointer-events: none;
+}
+
+/* ---------- cards ---------- */
+.cols {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+.card {
+  padding: 16px 18px 18px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--card);
+}
+
+.card header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 10px;
+}
+
+.card h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.card header a {
+  font-size: 13px;
+  color: var(--navy);
+  text-decoration: none;
+}
+
+.timeline,
+.others,
+.notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+}
+
+.timeline li,
+.others li {
+  display: grid;
+  grid-template-columns: 4.2em 1fr;
+  gap: 12px;
+  align-items: start;
+  padding: 9px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.timeline li:first-child,
+.others li:first-child,
+.notes li:first-child {
+  border-top: 0;
+}
+
+.tlDay {
+  padding: 3px 0;
+  border-radius: 6px;
+  background: var(--sky);
+  color: var(--navy);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.timeline li[data-soon] .tlDay {
+  background: var(--orange);
+  color: #fff;
+}
+
+.timeline b,
+.others b {
+  display: block;
+  font-size: 14px;
+}
+
+.timeline small,
+.others small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.stageChip {
+  padding: 3px 0;
+  border: 1px solid var(--navy);
+  border-radius: 6px;
+  color: var(--navy);
+  font-size: 12px;
+  text-align: center;
+}
+
+.notes li {
+  padding: 9px 0 9px 12px;
+  border-top: 1px solid var(--rule);
+  border-left: 3px solid transparent;
+}
+
+.notes li[data-unread] {
+  border-left-color: var(--orange);
+}
+
+.notes b {
+  font-size: 14px;
+}
+
+.notes p {
+  margin: 2px 0;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.notes small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* ---------- mobile: 竖版电子登机牌 + 底部 Tab ---------- */
+@media (max-width: 900px) {
+  .cols {
+    grid-template-columns: 1fr;
+  }
+  .meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .topNav {
+    display: none;
+  }
+  .logout {
+    margin-left: auto;
+  }
+  .main {
+    padding-bottom: 92px;
+  }
+  .tabs {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 20;
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+    background: rgba(255, 253, 249, 0.96);
+    backdrop-filter: blur(10px);
+    border-top: 1px solid var(--rule);
+  }
+  .tabs a {
+    display: grid;
+    justify-items: center;
+    gap: 1px;
+    padding: 5px 0;
+    border-radius: 6px;
+    text-decoration: none;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .tabs a span {
+    font-size: 17px;
+    line-height: 1.2;
+  }
+  .tabs a:global(.active) {
+    color: var(--navy);
+    background: var(--sky);
+    font-weight: 650;
+  }
+  .pass {
+    --cut: 200%;
+  }
+  .passBody {
+    grid-template-columns: 1fr;
+  }
+  .passMain {
+    padding: 18px 18px 20px;
+  }
+  .stub {
+    padding: 18px;
+    border-top: 2px dashed var(--paper-3);
+  }
+  .stages li:not([data-state="now"]) small {
+    visibility: hidden;
+  }
+  .stages li[data-state="now"] small {
+    white-space: nowrap;
+  }
+  .passStamp {
+    right: 16px;
+    top: 292px;
+  }
+}

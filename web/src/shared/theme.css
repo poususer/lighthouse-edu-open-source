@@ -1,0 +1,116 @@
+/* 主题「登机口」浅色版：米白纸、浅天蓝、藏青主色、橙色强调、印章红。机票只做意象。 */
+:root {
+  /* 浅色为主：米白纸 + 浅天蓝；藏青做主色，橙色只做强调。 */
+  --paper: #f7f4ee;
+  --paper-2: #efeae0;
+  --paper-3: #ddd6c8;
+  --card: #fffdf9;
+  --sky: #eaf0fa;
+  --sky-2: #d7e2f5;
+  --ink: #1d1f24;
+  --ink-2: #474a52;
+  --muted: #80838b;
+  --rule: rgba(29, 31, 36, 0.12);
+  --navy: #1f3a7a;
+  --navy-2: #2d4f9e;
+  --orange: #ff6a2b;
+  --orange-ink: #c94a12;
+  --orange-soft: #fff0e6;
+  --blue: #2449b8;
+  --red: #c8102e;
+  --green: #1d7a4c;
+
+  --font-sans: "Inter Tight Variable", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", "Consolas", "PingFang SC", "Microsoft YaHei", monospace;
+
+  --r: 4px;
+  --shadow-ticket: 0 1px 0 rgba(29, 31, 36, 0.04), 0 14px 32px -18px rgba(31, 58, 122, 0.35);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* 纸张纤维：极淡的噪点，避免大面积纯色显得像模板。 */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.22;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.08 0 0 0 0 0.07 0 0 0 0 0.05 0 0 0 .09 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+#root {
+  position: relative;
+  z-index: 1;
+}
+
+a {
+  color: inherit;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+::selection {
+  background: var(--orange);
+  color: var(--paper);
+}
+
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-feature-settings: "zero" 1;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
